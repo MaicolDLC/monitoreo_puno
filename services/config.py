@@ -254,5 +254,5 @@ ESTACION_TTL = 300        # 5 minutos
 SATELITE_TTL = 240        # 4 minutos (GOES-19 actualiza cada 10 min)
 CATALOGO_SAT_TTL = 3600   # 1 hora
 IMG_CACHE_TTL = 1200      # 20 minutos
-IMG_CACHE_MAX = int(os.environ.get("IMG_CACHE_MAX", "40"))  # Máximo de imágenes en RAM (ajustado para 512 MB)
+IMG_CACHE_MAX = 160       # Máximo 160 imágenes en RAM
 GEOJSON_TTL = 86400       # 24 horas

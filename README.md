@@ -12,8 +12,3 @@ Aplicación web desarrollada en **Python (Flask)** para el monitoreo meteorológ
 pip install -r requirements.txt
 python app.py
 ```
-
-## Despliegue en Render
-
-- **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120 app:app`
