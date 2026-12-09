@@ -1,0 +1,946 @@
+:root {
+    --bg-app: #f1f5f7;
+    --bg-card: #ffffff;
+    --bg-subtle: #f8fafc;
+    --bg-chart: #fafcfd;
+    --border: #e2e8f0;
+    --primary: #0d6e6e;
+    --primary-soft: #e6f4f4;
+    --accent-red: #dc2626;
+    --accent-cyan: #0284c7;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    --radius: 14px;
+    --live-bg: #e8f7f0;
+    --live-border: #b8e6d5;
+    --live-text: #0f766e;
+}
+
+[data-theme="dark"] {
+    --bg-app: #0b1120;
+    --bg-card: #111827;
+    --bg-subtle: #1e293b;
+    --bg-chart: #0f172a;
+    --border: #263244;
+    --primary: #2dd4bf;
+    --primary-soft: rgba(45, 212, 191, 0.14);
+    --accent-red: #f87171;
+    --accent-cyan: #38bdf8;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    --live-bg: rgba(16, 185, 129, 0.14);
+    --live-border: rgba(16, 185, 129, 0.35);
+    --live-text: #34d399;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', sans-serif;
+}
+
+body {
+    background-color: var(--bg-app);
+    color: var(--text-main);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* HEADER */
+header {
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 20;
+    flex-shrink: 0;
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.logo-wrap {
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+    transition: background-color 0.2s ease, padding 0.2s ease;
+}
+
+[data-theme="dark"] .logo-wrap {
+    background: rgba(255, 255, 255, 0.94);
+    padding: 3px 10px;
+}
+
+.logo-wrap img {
+    height: 40px;
+    object-fit: contain;
+    display: block;
+}
+
+.header-divider {
+    width: 1px;
+    height: 32px;
+    background: var(--border);
+}
+
+.header-title h1 {
+    font-size: 1.06rem;
+    color: var(--primary);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.header-title p {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 1px;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.live-badge {
+    background: var(--live-bg);
+    color: var(--live-text);
+    border: 1px solid var(--live-border);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dot {
+    width: 8px;
+    height: 8px;
+    background: #10b981;
+    border-radius: 50%;
+    animation: pulse 1.6s infinite;
+}
+
+@keyframes pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}
+
+.clock-pill {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.icon-btn {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    height: 31px;
+    padding: 0 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition: all 0.15s ease;
+}
+
+.icon-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+/* DASHBOARD: 49% Satélite | 51% Mapa + Datos + Gráficas */
+.dashboard {
+    display: grid;
+    grid-template-columns: 49% 51%;
+    gap: 14px;
+    padding: 12px 18px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+
+.card-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* ==========================================================
+   PANEL SATELITAL GOES-19 ABI INFRARROJO (BANDA LIMPIA)
+   ========================================================== */
+.satellite-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.sat-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.sat-band-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 7px;
+    flex-wrap: wrap;
+}
+
+.sat-band-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.sat-band-select {
+    flex: 1;
+    min-width: 200px;
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}
+
+.sat-band-select:focus {
+    border-color: var(--primary);
+}
+
+.sat-origin-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+}
+
+.sat-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.sat-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.sat-btn.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+}
+
+[data-theme="dark"] .sat-btn.active {
+    color: #062825;
+}
+
+.sat-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.senamhi-sat-frame {
+    flex: 1;
+    min-height: 0;
+    background: #000000;
+    border-radius: 10px;
+    border: 1px solid #1e293b;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+
+/* Barra superior sintética (solo visible en modo respaldo; oculta cuando llega la imagen nativa SENAMHI) */
+.senamhi-sat-topbar {
+    background: #000000;
+    color: #ffffff;
+    padding: 5px 10px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid #1f2937;
+    flex-shrink: 0;
+    z-index: 6;
+}
+
+.senamhi-sat-topbar img {
+    height: 24px;
+    object-fit: contain;
+    display: block;
+}
+
+.senamhi-sat-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-align: center;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.senamhi-sat-timestamps {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.67rem;
+    line-height: 1.25;
+    text-align: right;
+    color: #e2e8f0;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.satellite-viewport {
+    flex: 1;
+    min-height: 0;
+    background: #000000;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+}
+
+.satellite-viewport:active {
+    cursor: grabbing;
+}
+
+#sat-stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+#sat-stage.smooth {
+    transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+#sat-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+}
+
+#sat-overlay-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+    z-index: 3;
+}
+
+.sat-puno-legend {
+    position: absolute;
+    bottom: 8px;
+    left: 10px;
+    background: rgba(9, 13, 22, 0.82);
+    border: 1px solid rgba(253, 224, 71, 0.45);
+    color: #f8fafc;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.legend-line-reg {
+    display: inline-block;
+    width: 12px;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 2px #000;
+}
+
+.legend-line-puno {
+    display: inline-block;
+    width: 13px;
+    height: 3px;
+    background: #fde047;
+    border: 0.5px solid #000;
+}
+
+.sat-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(5, 8, 15, 0.86);
+    color: #e2e8f0;
+    font-size: 0.82rem;
+    font-weight: 500;
+    z-index: 7;
+    pointer-events: none;
+}
+
+.sat-spinner {
+    width: 30px;
+    height: 30px;
+    border: 3px solid rgba(255, 255, 255, 0.18);
+    border-top-color: #2dd4bf;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.sat-cap-legend {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #f8fafc;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    display: none;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.cap-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 1px solid #fff;
+}
+
+.sat-zoom-tools {
+    position: absolute;
+    left: 10px;
+    top: 42px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 5;
+}
+
+.sat-mini-btn {
+    width: 27px;
+    height: 27px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.78);
+    color: #f8fafc;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sat-mini-btn:hover {
+    background: #0d6e6e;
+}
+
+.sat-player-bar {
+    background: #0b111a;
+    border-top: 1px solid #1f2937;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #e2e8f0;
+    flex-shrink: 0;
+    z-index: 6;
+}
+
+.play-btn {
+    background: #0d6e6e;
+    color: #fff;
+    border: none;
+    width: 26px;
+    height: 24px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 0.7rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.play-btn:hover {
+    background: #14b8a6;
+    color: #042f2e;
+}
+
+.sat-progress-bar {
+    flex: 1;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.sat-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #2dd4bf;
+    transition: width 0.2s linear;
+}
+
+.sat-frame-label {
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    color: #cbd5e1;
+    white-space: nowrap;
+}
+
+/* Barra de colores sintética (solo visible en modo respaldo) */
+.senamhi-colorbar-wrap {
+    background: #000000;
+    padding: 5px 10px 6px 10px;
+    border-top: 1px solid #1f2937;
+    flex-shrink: 0;
+    display: none;
+    z-index: 6;
+}
+
+.senamhi-colorbar {
+    height: 11px;
+    width: 100%;
+    border: 1px solid #334155;
+    background: linear-gradient(
+        to right,
+        #572c7e 0%, #a846a6 4%, #c82828 8%, #e06b6b 12%,
+        #081496 15%, #1d55b8 19%, #2296c8 23%, #1d7024 27%,
+        #5cb85c 31%, #d4d82a 35%, #e09b2d 42%, #9e5a28 49%,
+        #4d2b18 56%, #686868 58%, #505050 72%, #282828 86%, #050505 100%
+    );
+}
+
+.senamhi-colorbar-ticks {
+    display: flex;
+    justify-content: space-between;
+    color: #e2e8f0;
+    font-size: 0.61rem;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+    padding: 0 2px;
+}
+
+/* COLUMNA DERECHA */
+.right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.map-card {
+    height: 39%;
+    min-height: 230px;
+    flex-shrink: 0;
+}
+
+.map-tools {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.filter-pill {
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    padding: 3px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.filter-pill.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border-color: var(--primary);
+}
+
+.station-search {
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    width: 132px;
+    outline: none;
+}
+
+.station-search:focus {
+    border-color: var(--primary);
+}
+
+.station-select {
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+    max-width: 220px;
+}
+
+.station-select:focus {
+    border-color: var(--primary);
+}
+
+#map {
+    flex: 1;
+    width: 100%;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    z-index: 1;
+}
+
+[data-theme="dark"] #map .leaflet-tile-pane {
+    filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
+}
+
+[data-theme="dark"] .leaflet-control-attribution {
+    background: rgba(15, 23, 42, 0.85) !important;
+    color: #94a3b8 !important;
+}
+
+[data-theme="dark"] .leaflet-control-attribution a {
+    color: #2dd4bf !important;
+}
+
+[data-theme="dark"] .leaflet-bar a {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .leaflet-tooltip {
+    background-color: #0f172a;
+    color: #f1f5f9;
+    border-color: #334155;
+}
+
+/* Variables KPI */
+.metrics-card {
+    flex-shrink: 0;
+    padding: 11px 13px;
+}
+
+.station-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.meta-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+}
+
+.meta-updated {
+    font-size: 0.69rem;
+    color: var(--text-muted);
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 7px;
+}
+
+.kpi-box {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.kpi-label {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kpi-value {
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin-top: 3px;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.kpi-sub {
+    font-size: 0.67rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.temp-max {
+    color: var(--accent-red);
+    font-weight: 700;
+}
+
+.temp-min {
+    color: var(--accent-cyan);
+    font-weight: 700;
+}
+
+.wind-arrow {
+    display: inline-block;
+    font-size: 0.82rem;
+    color: var(--primary);
+    transition: transform 0.3s ease;
+}
+
+/* Gráficas */
+.charts-card {
+    flex: 1;
+    min-height: 230px;
+    position: relative;
+}
+
+.charts-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 10px;
+    position: relative;
+}
+
+.chart-box {
+    position: relative;
+    background: var(--bg-chart);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 9px;
+    min-height: 160px;
+}
+
+.source-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    padding: 2px;
+    border-radius: 9px;
+}
+
+.source-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 0.71rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.source-btn:hover {
+    color: var(--primary);
+}
+
+.source-btn.active {
+    background: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+[data-theme="dark"] .source-btn.active {
+    color: #062825;
+}
+
+.chart-range-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.chart-range-pill.diferido {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #b45309;
+}
+
+[data-theme="dark"] .chart-range-pill.diferido {
+    color: #fcd34d;
+}
+
+.charts-empty-msg {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-chart);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    z-index: 4;
+}
+
+.loading-inline {
+    font-size: 0.72rem;
+    color: var(--primary);
+    font-weight: 600;
+    display: none;
+}
+
+@media (max-width: 1240px) {
+    .kpi-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 980px) {
+    body {
+        height: auto;
+        overflow: auto;
+    }
+
+    .dashboard {
+        grid-template-columns: 1fr;
+        overflow: visible;
+    }
+
+    .senamhi-sat-frame {
+        min-height: 460px;
+    }
+
+    .map-card {
+        height: 300px;
+    }
+
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
