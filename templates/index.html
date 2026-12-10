@@ -43,7 +43,7 @@
     </header>
 
     <main class="dashboard">
-        <!-- IZQUIERDA (49%): PANEL SATELITAL OFICIAL SENAMHI GOES-19 MULTIBANDA -->
+        <!-- IZQUIERDA (49%): PANEL SATELITAL GOES-19 MULTIBANDA -->
         <section class="card satellite-panel">
             <div class="card-header" style="margin-bottom: 6px;">
                 <div class="card-title">
@@ -81,7 +81,7 @@
                 </button>
             </div>
 
-            <div class="senamhi-sat-frame">
+            <div class="senamhi-sat-frame" id="senamhi-sat-frame">
                 <!-- Encabezado sintético: solo se muestra si entra el respaldo NOAA -->
                 <div class="senamhi-sat-topbar" id="senamhi-topbar">
                     <img src="{{ url_for('static', filename='logo/senamhi.png') }}" alt="SENAMHI"
@@ -107,8 +107,9 @@
                     </div>
 
                     <div class="sat-puno-legend" id="sat-puno-legend">
-                        <span><i class="legend-line-reg"></i> Regiones</span>
-                        <span style="color:#fde047;"><i class="legend-line-puno"></i> Región Puno</span>
+                        <span id="legend-regiones-item"><i class="legend-line-reg"></i> Regiones</span>
+                        <span id="legend-puno-item" style="color:#fde047;"><i class="legend-line-puno"></i> Región Puno</span>
+                        <span id="legend-station-item" style="color:#fda4af; display:none;"><i class="legend-dot-station"></i> <span id="legend-station-name">Estación</span></span>
                     </div>
 
                     <div class="sat-cap-legend" id="sat-cap-legend">
@@ -121,6 +122,8 @@
                         <button class="sat-mini-btn" onclick="ajustarZoom(0.8)" title="Alejar">−</button>
                         <button class="sat-mini-btn" onclick="irAVista('peru')"
                             title="Restaurar encuadre completo">⌂</button>
+                        <button class="sat-mini-btn" id="btn-sat-fullscreen" onclick="toggleFullscreenSat()"
+                            title="Pantalla completa">⛶</button>
                     </div>
                 </div>
 
@@ -134,8 +137,14 @@
 
                 <!-- Controles de reproducción de la secuencia -->
                 <div class="sat-player-bar">
-                    <button class="play-btn" id="play-pause-btn" onclick="togglePlaySat()"
-                        title="Pausar / Reproducir">❚❚</button>
+                    <div class="sat-player-controls">
+                        <button class="play-btn step-btn" onclick="pasoFrameSat(-1)" title="Fotograma anterior">◀</button>
+                        <button class="play-btn" id="play-pause-btn" onclick="togglePlaySat()"
+                            title="Pausar / Reproducir">❚❚</button>
+                        <button class="play-btn step-btn" onclick="pasoFrameSat(1)" title="Fotograma siguiente">▶</button>
+                        <button class="sat-speed-btn" id="sat-speed-btn" onclick="cambiarVelocidadSat()"
+                            title="Cambiar velocidad de animación (0.5x / 1x / 2x)">1x</button>
+                    </div>
                     <div class="sat-progress-bar" onclick="saltarFrame(event)">
                         <div class="sat-progress-fill" id="sat-progress-fill"></div>
                     </div>
@@ -145,7 +154,7 @@
             </div>
         </section>
 
-        <!-- DERECHA (51%): MAPA OSM + VARIABLES + SERIE 15 DÍAS -->
+        <!-- DERECHA (51%): MAPA OSM + VARIABLES + SERIE 15 DÍAS / 48 H -->
         <section class="right-panel">
             <div class="card map-card">
                 <div class="card-header" style="margin-bottom: 7px;">
@@ -192,28 +201,38 @@
 
                 <div class="kpi-grid">
                     <div class="kpi-box">
-                        <span class="kpi-label">Temp. Actual</span>
+                        <div class="kpi-head">
+                            <span class="kpi-label">Temp. Actual</span>
+                        </div>
                         <div class="kpi-value" id="kpi-temp">-- °C</div>
                         <div class="kpi-sub">Ambiente</div>
                     </div>
 
-                    <div class="kpi-box">
-                        <span class="kpi-label">Tmáx / Tmín</span>
+                    <div class="kpi-box" id="kpi-box-temp">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Tmáx / Tmín</span>
+                            <span class="kpi-alert-pill" id="kpi-alert-temp"></span>
+                        </div>
                         <div class="kpi-value" style="font-size: 0.98rem;">
                             <span class="temp-max" id="kpi-tmax">--</span> /
                             <span class="temp-min" id="kpi-tmin">--</span>
                         </div>
-                        <div class="kpi-sub">Último reporte (°C)</div>
+                        <div class="kpi-sub" id="kpi-temp-delta">Último reporte (°C)</div>
                     </div>
 
                     <div class="kpi-box">
-                        <span class="kpi-label">Humedad (HR)</span>
+                        <div class="kpi-head">
+                            <span class="kpi-label">Humedad (HR)</span>
+                        </div>
                         <div class="kpi-value" id="kpi-hr">-- %</div>
                         <div class="kpi-sub">Relativa</div>
                     </div>
 
-                    <div class="kpi-box">
-                        <span class="kpi-label">Viento</span>
+                    <div class="kpi-box" id="kpi-box-wind">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Viento</span>
+                            <span class="kpi-alert-pill" id="kpi-alert-wind"></span>
+                        </div>
                         <div class="kpi-value" id="kpi-wind">-- m/s</div>
                         <div class="kpi-sub">
                             <span class="wind-arrow" id="kpi-wind-arrow">➤</span>
@@ -221,14 +240,19 @@
                         </div>
                     </div>
 
-                    <div class="kpi-box">
-                        <span class="kpi-label">Precipitación</span>
+                    <div class="kpi-box" id="kpi-box-precip">
+                        <div class="kpi-head">
+                            <span class="kpi-label">Precipitación</span>
+                            <span class="kpi-alert-pill" id="kpi-alert-precip"></span>
+                        </div>
                         <div class="kpi-value" id="kpi-precip">-- mm</div>
                         <div class="kpi-sub">Último reporte</div>
                     </div>
 
                     <div class="kpi-box">
-                        <span class="kpi-label">Presión Atm.</span>
+                        <div class="kpi-head">
+                            <span class="kpi-label">Presión Atm.</span>
+                        </div>
                         <div class="kpi-value" id="kpi-presion">-- hPa</div>
                         <div class="kpi-sub">Superficie</div>
                     </div>
@@ -236,8 +260,8 @@
             </div>
 
             <div class="card charts-card">
-                <div class="card-header" style="margin-bottom: 7px;">
-                    <div class="card-title" style="flex-wrap: wrap;">
+                <div class="card-header" style="margin-bottom: 5px;">
+                    <div class="card-title">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2.2">
                             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
@@ -245,17 +269,39 @@
                         <span><span id="chart-station-title">--</span></span>
                         <span class="chart-range-pill" id="chart-range-badge">--</span>
                     </div>
-                    <div class="source-switch" title="Elegir fuente de datos de la estación">
-                        <button class="source-btn active" id="btn-src-senamhi"
-                            onclick="cambiarFuenteDatosEstacion('senamhi')">
-                            🏛️ SENAMHI Oficial
-                        </button>
-                        <button class="source-btn" id="btn-src-openmeteo"
-                            onclick="cambiarFuenteDatosEstacion('open_meteo')">
-                            🌐 Open-Meteo
-                        </button>
+                    <div class="charts-toolbar">
+                        <div class="source-switch" title="Cambiar vista de las gráficas">
+                            <button class="source-btn active" id="btn-mode-diario"
+                                onclick="cambiarModoGrafica('diario')">📅 Diario</button>
+                            <button class="source-btn" id="btn-mode-horario"
+                                onclick="cambiarModoGrafica('horario')">🕒 48 h</button>
+                            <button class="source-btn" id="btn-mode-viento"
+                                onclick="cambiarModoGrafica('viento')">🧭 Viento</button>
+                        </div>
+                        <div class="source-switch" title="Elegir fuente de datos de la estación">
+                            <button class="source-btn active" id="btn-src-senamhi"
+                                onclick="cambiarFuenteDatosEstacion('senamhi')">
+                                🏛️ SENAMHI
+                            </button>
+                            <button class="source-btn" id="btn-src-openmeteo"
+                                onclick="cambiarFuenteDatosEstacion('open_meteo')">
+                                🌐 Open-Meteo
+                            </button>
+                        </div>
+                        <div class="chart-export-group">
+                            <button class="sat-btn chart-export-btn" onclick="descargarGraficasPng()"
+                                title="Descargar ambas gráficas como imagen PNG">⬇ PNG</button>
+                        </div>
                     </div>
                 </div>
+
+                <div class="charts-summary-bar" id="charts-summary-bar">
+                    <span class="summary-chip" id="sum-chip-1">Tmáx pico: <b id="sum-tmax" class="temp-max">--</b></span>
+                    <span class="summary-chip" id="sum-chip-2">Tmín mín: <b id="sum-tmin" class="temp-min">--</b></span>
+                    <span class="summary-chip" id="sum-chip-3">Acumulado: <b id="sum-precip">--</b></span>
+                    <span class="summary-chip" id="sum-rain-chip">Días lluvia: <b id="sum-rain-days">--</b></span>
+                </div>
+
                 <div class="charts-grid">
                     <div class="chart-box"><canvas id="tempChart"></canvas></div>
                     <div class="chart-box"><canvas id="precipChart"></canvas></div>

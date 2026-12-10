@@ -564,7 +564,7 @@ def obtener_datos_senamhi_puro(est):
 
             return {
                 "disponible": True,
-                "fuente": f"SENAMHI Oficial ({est['cate']} Convencional)",
+                "fuente": f"SENAMHI ({est['cate']} Convencional)",
                 "ultima_actualizacion": fecha_fmt,
                 "rango_fechas": f"{fechas_l[0]} al {ult_fecha_str}",
                 "es_historico_diferido": es_diferido_antiguo,
@@ -678,7 +678,7 @@ def obtener_datos_senamhi_puro(est):
         print(f"[SENAMHI Oficial] {est['nombre']} ({est['cod']}): sin datos disponibles en SENAMHI")
         return {
             "disponible": False,
-            "fuente": f"SENAMHI Oficial ({est['cate']})",
+            "fuente": f"SENAMHI ({est['cate']})",
             "ultima_actualizacion": "Sin registros en SENAMHI",
             "rango_fechas": "Sin datos publicados en SENAMHI",
             "es_historico_diferido": False,
@@ -732,10 +732,38 @@ def obtener_datos_senamhi_puro(est):
         vel_act = float(vels_u.iloc[-1]) if not vels_u.empty else None
         dir_act = float(dirs_u.iloc[-1]) if not dirs_u.empty else None
 
+        # Serie horaria de las últimas 48 horas disponibles
+        limite_48h = ultimo["dt"] - timedelta(hours=48)
+        df_48h = df_reg[df_reg["dt"] >= limite_48h]
+        h_labels, h_temp, h_hr, h_prec, h_vel, h_dir = [], [], [], [], [], []
+        for _, rh in df_48h.iterrows():
+            tv = None if pd.isna(rh["temp"]) else round(float(rh["temp"]), 1)
+            hv = None if pd.isna(rh["hr"]) else round(float(rh["hr"]), 1)
+            pv = None if pd.isna(rh["precip"]) else round(float(rh["precip"]), 2)
+            vv = None if pd.isna(rh["viento_vel"]) else round(float(rh["viento_vel"]), 1)
+            vd = None if pd.isna(rh["viento_dir"]) else round(float(rh["viento_dir"]), 1)
+            if tv is None and hv is None and pv is None and vv is None and vd is None:
+                continue
+            h_labels.append(rh["dt"].strftime("%d/%m %H:%M"))
+            h_temp.append(tv)
+            h_hr.append(hv)
+            h_prec.append(pv)
+            h_vel.append(vv)
+            h_dir.append(vd)
+
+        serie_horaria = {
+            "etiquetas": h_labels,
+            "temp": h_temp,
+            "hr": h_hr,
+            "precip": h_prec,
+            "viento_vel": h_vel,
+            "viento_dir": h_dir,
+        } if h_labels else None
+
         print(f"[SENAMHI Oficial] {est['nombre']} ({est['cod']}): OK Automática ({len(fechas_l)} días hasta {ult_fecha})")
         return {
             "disponible": bool(fechas_l),
-            "fuente": f"SENAMHI Oficial ({est['cate']} Automática)",
+            "fuente": f"SENAMHI ({est['cate']} Automática)",
             "ultima_actualizacion": ultimo["dt"].strftime("%d/%m/%Y %H:%M"),
             "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
             "es_historico_diferido": bool((hoy - ult_fecha).days > 3),
@@ -756,6 +784,7 @@ def obtener_datos_senamhi_puro(est):
                 "tmin": tmin_l,
                 "precip": prec_l,
             },
+            "serie_horaria": serie_horaria,
         }, cod_old
 
     # Respaldo convencional puro desde export.php
@@ -784,7 +813,7 @@ def obtener_datos_senamhi_puro(est):
 
     return {
         "disponible": bool(fechas_l),
-        "fuente": f"SENAMHI Oficial ({est['cate']} {estado_efectivo.title()})",
+        "fuente": f"SENAMHI ({est['cate']} {estado_efectivo.title()})",
         "ultima_actualizacion": ultimo["fecha"].strftime("%d/%m/%Y"),
         "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
         "es_historico_diferido": bool((hoy - ultimo["fecha"]).days > 3),
@@ -817,6 +846,7 @@ def obtener_open_meteo_completo(lat, lon):
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,surface_pressure",
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
         "past_days": 14,
         "forecast_days": 1,
@@ -829,6 +859,7 @@ def obtener_open_meteo_completo(lat, lon):
         data = resp.json()
         curr = data.get("current", {})
         daily = data.get("daily", {})
+        hourly = data.get("hourly", {})
 
         fechas_raw = daily.get("time", [])
         tmax_raw = daily.get("temperature_2m_max", [])
@@ -842,11 +873,46 @@ def obtener_open_meteo_completo(lat, lon):
             tmin_l.append(a_float(tn))
             prec_l.append(a_float(pr) if a_float(pr) is not None else 0.0)
 
+        # Últimas 48 horas hasta la hora actual de Perú
+        ahora_pe = ahora_peru()
+        h_time = hourly.get("time", [])
+        h_temp_r = hourly.get("temperature_2m", [])
+        h_hr_r = hourly.get("relative_humidity_2m", [])
+        h_prec_r = hourly.get("precipitation", [])
+        h_vel_r = hourly.get("wind_speed_10m", [])
+        h_dir_r = hourly.get("wind_direction_10m", [])
+
+        h_rows = []
+        for t_s, tv, hv, pv, vv, vd in zip(h_time, h_temp_r, h_hr_r, h_prec_r, h_vel_r, h_dir_r):
+            try:
+                dt_h = datetime.strptime(str(t_s)[:16], "%Y-%m-%dT%H:%M")
+            except ValueError:
+                continue
+            if dt_h > ahora_pe:
+                continue
+            h_rows.append((
+                dt_h.strftime("%d/%m %H:%M"),
+                a_float(tv),
+                a_float(hv),
+                a_float(pv) if a_float(pv) is not None else 0.0,
+                a_float(vv),
+                a_float(vd),
+            ))
+        h_rows = h_rows[-48:]
+        serie_horaria = {
+            "etiquetas": [r[0] for r in h_rows],
+            "temp": [r[1] for r in h_rows],
+            "hr": [r[2] for r in h_rows],
+            "precip": [r[3] for r in h_rows],
+            "viento_vel": [r[4] for r in h_rows],
+            "viento_dir": [r[5] for r in h_rows],
+        } if h_rows else None
+
         v_dir = a_float(curr.get("wind_direction_10m"))
         return {
             "disponible": bool(fechas_l),
             "fuente": "Open-Meteo (Modelo Meteorológico en Coordenadas)",
-            "ultima_actualizacion": ahora_peru().strftime("%d/%m/%Y %H:%M"),
+            "ultima_actualizacion": ahora_pe.strftime("%d/%m/%Y %H:%M"),
             "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
             "es_historico_diferido": False,
             "actual": {
@@ -866,6 +932,7 @@ def obtener_open_meteo_completo(lat, lon):
                 "tmin": tmin_l,
                 "precip": prec_l,
             },
+            "serie_horaria": serie_horaria,
         }
     except Exception as e:
         print(f"[Open-Meteo] Error ({lat}, {lon}): {e}")

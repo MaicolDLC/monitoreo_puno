@@ -272,7 +272,7 @@ def obtener_stream_satelite(banda="C13", area="Per", forzar=False):
         if frames:
             resultado = {
                 "es_senamhi_nativo": True,
-                "origen": f"SENAMHI Oficial — GOES-19 ({area})",
+                "origen": f"SENAMHI — GOES-19 ({area})",
                 "area": area,
                 "banda": banda_efectiva,
                 "banda_label": banda_label,
@@ -299,7 +299,7 @@ def obtener_stream_satelite(banda="C13", area="Per", forzar=False):
         else:
             resultado = {
                 "es_senamhi_nativo": True,
-                "origen": f"SENAMHI Oficial — GOES-19 ({area})",
+                "origen": f"SENAMHI — GOES-19 ({area})",
                 "area": area,
                 "banda": banda_efectiva,
                 "banda_label": banda_label,

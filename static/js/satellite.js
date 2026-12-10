@@ -19,6 +19,14 @@ let satAspect = 1581 / 1296;
 
 let peruDepartamentosGeo = null;
 let mostrarLimites = true;
+let estacionSeleccionadaSat = null;
+
+const SAT_SPEEDS = [
+    { label: '0.5x', ms: 900 },
+    { label: '1x', ms: 480 },
+    { label: '2x', ms: 240 },
+];
+let satSpeedIdx = 1;
 
 let satVista = 'peru';
 let satFrames = [];
@@ -139,49 +147,51 @@ function calcularCentroideAnilloPrincipal(feat) {
     return [sumLon / mayor.length, sumLat / mayor.length];
 }
 
+function escaparTextoSvg(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function actualizarEstacionEnSatelite(est) {
+    if (!est || est.lat === undefined || est.lon === undefined) {
+        estacionSeleccionadaSat = null;
+    } else {
+        estacionSeleccionadaSat = {
+            nombre: est.nombre,
+            cod: est.cod,
+            lat: Number(est.lat),
+            lon: Number(est.lon),
+        };
+    }
+    const legSt = document.getElementById('legend-station-item');
+    const legName = document.getElementById('legend-station-name');
+    if (legSt && legName) {
+        if (estacionSeleccionadaSat) {
+            legSt.style.display = 'inline-flex';
+            legName.textContent = estacionSeleccionadaSat.nombre;
+        } else {
+            legSt.style.display = 'none';
+        }
+    }
+    renderizarOverlayRegionesSatelite();
+}
+
 function renderizarOverlayRegionesSatelite() {
-    satOverlaySvg.style.display = mostrarLimites ? 'block' : 'none';
-    document.getElementById('sat-puno-legend').style.display = mostrarLimites ? 'flex' : 'none';
-    if (!peruDepartamentosGeo || !peruDepartamentosGeo.features) return;
+    const tieneAlgo = mostrarLimites || Boolean(estacionSeleccionadaSat);
+    satOverlaySvg.style.display = tieneAlgo ? 'block' : 'none';
+    document.getElementById('sat-puno-legend').style.display = tieneAlgo ? 'flex' : 'none';
+
+    const legReg = document.getElementById('legend-regiones-item');
+    const legPuno = document.getElementById('legend-puno-item');
+    if (legReg) legReg.style.display = mostrarLimites ? 'inline-flex' : 'none';
+    if (legPuno) legPuno.style.display = mostrarLimites ? 'inline-flex' : 'none';
 
     const w = satImgNaturalW;
     const h = satImgNaturalH;
     satOverlaySvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     satOverlaySvg.setAttribute('preserveAspectRatio', 'none');
-
-    const pathsOtros = [];
-    const labelsVecinos = [];
-    let pathPuno = '';
-    let centroPunoPx = null;
-    const vecinosSur = new Set(['CUSCO', 'AREQUIPA', 'MOQUEGUA', 'TACNA', 'MADRE DE DIOS', 'APURIMAC']);
-
-    for (const feat of peruDepartamentosGeo.features) {
-        const props = feat.properties || {};
-        const nom = String(props.NOMBDEP || props.NAME_1 || '').toUpperCase().trim();
-        const d = construirPathSvgFeature(feat);
-        if (!d) continue;
-
-        if (nom.includes('PUNO')) {
-            pathPuno = d;
-            const c = calcularCentroideAnilloPrincipal(feat);
-            if (c) centroPunoPx = proyectarLonLatAPixel(c[0], c[1]);
-        } else {
-            pathsOtros.push(d);
-            if (vecinosSur.has(nom)) {
-                const c = calcularCentroideAnilloPrincipal(feat);
-                if (c) {
-                    const [cx, cy] = proyectarLonLatAPixel(c[0], c[1]);
-                    if (cx > 25 && cx < w - 25 && cy > satMapYTop + 18 && cy < satMapYTop + satMapHeight - 18) {
-                        labelsVecinos.push({ nom, cx, cy });
-                    }
-                }
-            }
-        }
-    }
-
-    const otrosJoined = pathsOtros.join(' ');
-    const fontNeighbor = satAreaActual === 'SPe' ? 16 : 12.5;
-    const fontPuno = satAreaActual === 'SPe' ? 23 : 16.5;
 
     let svgHtml = `
         <defs>
@@ -190,31 +200,90 @@ function renderizarOverlayRegionesSatelite() {
             </clipPath>
         </defs>
         <g clip-path="url(#sat-map-clip)">
-            <path d="${otrosJoined}" fill="none" stroke="rgba(0,0,0,0.68)" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-            <path d="${otrosJoined}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
     `;
 
-    if (pathPuno) {
+    if (mostrarLimites && peruDepartamentosGeo && peruDepartamentosGeo.features) {
+        const pathsOtros = [];
+        const labelsVecinos = [];
+        let pathPuno = '';
+        let centroPunoPx = null;
+        const vecinosSur = new Set(['CUSCO', 'AREQUIPA', 'MOQUEGUA', 'TACNA', 'MADRE DE DIOS', 'APURIMAC']);
+
+        for (const feat of peruDepartamentosGeo.features) {
+            const props = feat.properties || {};
+            const nom = String(props.NOMBDEP || props.NAME_1 || '').toUpperCase().trim();
+            const d = construirPathSvgFeature(feat);
+            if (!d) continue;
+
+            if (nom.includes('PUNO')) {
+                pathPuno = d;
+                const c = calcularCentroideAnilloPrincipal(feat);
+                if (c) centroPunoPx = proyectarLonLatAPixel(c[0], c[1]);
+            } else {
+                pathsOtros.push(d);
+                if (vecinosSur.has(nom)) {
+                    const c = calcularCentroideAnilloPrincipal(feat);
+                    if (c) {
+                        const [cx, cy] = proyectarLonLatAPixel(c[0], c[1]);
+                        if (cx > 25 && cx < w - 25 && cy > satMapYTop + 18 && cy < satMapYTop + satMapHeight - 18) {
+                            labelsVecinos.push({ nom, cx, cy });
+                        }
+                    }
+                }
+            }
+        }
+
+        const otrosJoined = pathsOtros.join(' ');
+        const fontNeighbor = satAreaActual === 'SPe' ? 16 : 12.5;
+        const fontPuno = satAreaActual === 'SPe' ? 23 : 16.5;
+
         svgHtml += `
-            <path d="${pathPuno}" fill="rgba(253, 224, 71, 0.08)" stroke="rgba(0,0,0,0.94)" stroke-width="4.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-            <path d="${pathPuno}" fill="none" stroke="#fde047" stroke-width="2.35" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <path d="${otrosJoined}" fill="none" stroke="rgba(0,0,0,0.68)" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <path d="${otrosJoined}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         `;
+
+        if (pathPuno) {
+            svgHtml += `
+                <path d="${pathPuno}" fill="rgba(253, 224, 71, 0.08)" stroke="rgba(0,0,0,0.94)" stroke-width="4.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+                <path d="${pathPuno}" fill="none" stroke="#fde047" stroke-width="2.35" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            `;
+        }
+
+        for (const lb of labelsVecinos) {
+            svgHtml += `
+                <text x="${lb.cx.toFixed(1)}" y="${lb.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="middle"
+                      fill="rgba(241,245,249,0.88)" stroke="rgba(0,0,0,0.88)" stroke-width="3.2" paint-order="stroke"
+                      font-size="${fontNeighbor}" font-weight="700" letter-spacing="0.4">${lb.nom}</text>
+            `;
+        }
+
+        if (centroPunoPx) {
+            svgHtml += `
+                <text x="${centroPunoPx[0].toFixed(1)}" y="${centroPunoPx[1].toFixed(1)}" text-anchor="middle" dominant-baseline="middle"
+                      fill="#fde047" stroke="#000000" stroke-width="4.2" paint-order="stroke"
+                      font-size="${fontPuno}" font-weight="800" letter-spacing="1">PUNO</text>
+            `;
+        }
     }
 
-    for (const lb of labelsVecinos) {
-        svgHtml += `
-            <text x="${lb.cx.toFixed(1)}" y="${lb.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="middle"
-                  fill="rgba(241,245,249,0.88)" stroke="rgba(0,0,0,0.88)" stroke-width="3.2" paint-order="stroke"
-                  font-size="${fontNeighbor}" font-weight="700" letter-spacing="0.4">${lb.nom}</text>
-        `;
-    }
-
-    if (centroPunoPx) {
-        svgHtml += `
-            <text x="${centroPunoPx[0].toFixed(1)}" y="${centroPunoPx[1].toFixed(1)}" text-anchor="middle" dominant-baseline="middle"
-                  fill="#fde047" stroke="#000000" stroke-width="4.2" paint-order="stroke"
-                  font-size="${fontPuno}" font-weight="800" letter-spacing="1">PUNO</text>
-        `;
+    // Marcador de la estación seleccionada proyectada en coordenadas reales
+    if (estacionSeleccionadaSat) {
+        const [sx, sy] = proyectarLonLatAPixel(estacionSeleccionadaSat.lon, estacionSeleccionadaSat.lat);
+        if (sx >= 0 && sx <= w && sy >= satMapYTop && sy <= satMapYTop + satMapHeight) {
+            const rOuter = satAreaActual === 'SPe' ? 14 : 11;
+            const rInner = satAreaActual === 'SPe' ? 6.5 : 5;
+            const fontSt = satAreaActual === 'SPe' ? 17 : 13.5;
+            const labelY = sy - rOuter - 7;
+            svgHtml += `
+                <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${rOuter}"
+                        fill="rgba(239, 68, 68, 0.25)" stroke="#ffffff" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+                <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${rInner}"
+                        fill="#ef4444" stroke="#ffffff" stroke-width="2" vector-effect="non-scaling-stroke" />
+                <text x="${sx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" dominant-baseline="auto"
+                      fill="#ffffff" stroke="#000000" stroke-width="4" paint-order="stroke"
+                      font-size="${fontSt}" font-weight="800">${escaparTextoSvg(estacionSeleccionadaSat.nombre)}</text>
+            `;
+        }
     }
 
     svgHtml += `</g>`;
@@ -399,7 +468,7 @@ function aplicarModoVisualSatelite(nativo, origenTexto, bandaLabel) {
 
     const badge = document.getElementById('sat-origin-badge');
     badge.textContent = nativo
-        ? (satAreaActual === 'SPe' ? 'SENAMHI Sur HD' : 'SENAMHI Oficial')
+        ? (satAreaActual === 'SPe' ? 'SENAMHI Sur HD' : 'SENAMHI')
         : 'Respaldo NOAA';
     badge.title = origenTexto || '';
 
@@ -436,13 +505,60 @@ function iniciarLoopSat() {
         if (satReadyUrls[siguiente]) {
             mostrarFrame(siguiente);
         }
-    }, 480);
+    }, SAT_SPEEDS[satSpeedIdx].ms);
 }
 
 function togglePlaySat() {
     satPlaying = !satPlaying;
     document.getElementById('play-pause-btn').textContent = satPlaying ? '❚❚' : '▶';
 }
+
+function pasoFrameSat(delta) {
+    if (!satFrames.length) return;
+    if (satPlaying) {
+        satPlaying = false;
+        document.getElementById('play-pause-btn').textContent = '▶';
+    }
+    const total = satFrames.length;
+    for (let step = 1; step <= total; step++) {
+        const cand = (satIndex + delta * step + total * 10) % total;
+        if (satReadyUrls[cand]) {
+            mostrarFrame(cand);
+            return;
+        }
+    }
+}
+
+function cambiarVelocidadSat() {
+    satSpeedIdx = (satSpeedIdx + 1) % SAT_SPEEDS.length;
+    const btn = document.getElementById('sat-speed-btn');
+    if (btn) btn.textContent = SAT_SPEEDS[satSpeedIdx].label;
+    if (satFrames.length > 1) {
+        iniciarLoopSat();
+    }
+}
+
+function toggleFullscreenSat() {
+    const frameEl = document.getElementById('senamhi-sat-frame');
+    if (!frameEl) return;
+    if (!document.fullscreenElement) {
+        if (frameEl.requestFullscreen) {
+            frameEl.requestFullscreen().catch(() => {});
+        }
+    } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+    }
+}
+
+document.addEventListener('fullscreenchange', () => {
+    const btn = document.getElementById('btn-sat-fullscreen');
+    if (btn) {
+        const isFs = Boolean(document.fullscreenElement);
+        btn.textContent = isFs ? '✕' : '⛶';
+        btn.title = isFs ? 'Salir de pantalla completa' : 'Pantalla completa';
+    }
+    setTimeout(() => irAVista(satVista, false), 60);
+});
 
 function saltarFrame(e) {
     if (!satFrames.length) return;

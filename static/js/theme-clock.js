@@ -15,7 +15,9 @@ function aplicarTema(tema) {
             fillOpacity: tema === 'dark' ? 0.16 : 0.14
         });
     }
-    if (ultimaSerie && ultimoNombreGrafica) {
+    if (datosEstacionActual) {
+        renderizarVistaFuenteEstacion();
+    } else if (ultimaSerie && ultimoNombreGrafica) {
         actualizarGraficas(ultimoNombreGrafica, ultimaSerie);
     }
 }

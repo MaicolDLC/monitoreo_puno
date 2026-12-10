@@ -114,63 +114,101 @@ function codificarLzwGif(indices, minCodeSize = 8) {
 }
 
 function dibujarRegionesEnCanvas(ctx, scale) {
-    if (!mostrarLimites || !peruDepartamentosGeo || !peruDepartamentosGeo.features) return;
+    const tieneRegiones = mostrarLimites && peruDepartamentosGeo && peruDepartamentosGeo.features;
+    const tieneEstacion = typeof estacionSeleccionadaSat !== 'undefined' && estacionSeleccionadaSat;
+    if (!tieneRegiones && !tieneEstacion) return;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, satMapYTop * scale, satImgNaturalW * scale, satMapHeight * scale);
     ctx.clip();
 
-    const trazarFeature = feat => {
-        const rings = obtenerAnillosPoligono(feat.geometry);
-        for (const ring of rings) {
-            if (!ring || ring.length < 3) continue;
-            for (let i = 0; i < ring.length; i++) {
-                const [x, y] = proyectarLonLatAPixel(ring[i][0], ring[i][1]);
-                if (i === 0) ctx.moveTo(x * scale, y * scale);
-                else ctx.lineTo(x * scale, y * scale);
+    if (tieneRegiones) {
+        const trazarFeature = feat => {
+            const rings = obtenerAnillosPoligono(feat.geometry);
+            for (const ring of rings) {
+                if (!ring || ring.length < 3) continue;
+                for (let i = 0; i < ring.length; i++) {
+                    const [x, y] = proyectarLonLatAPixel(ring[i][0], ring[i][1]);
+                    if (i === 0) ctx.moveTo(x * scale, y * scale);
+                    else ctx.lineTo(x * scale, y * scale);
+                }
+                ctx.closePath();
             }
-            ctx.closePath();
-        }
-    };
+        };
 
-    let featPuno = null;
-    ctx.beginPath();
-    for (const feat of peruDepartamentosGeo.features) {
-        const nom = String((feat.properties || {}).NOMBDEP || '').toUpperCase();
-        if (nom.includes('PUNO')) featPuno = feat;
-        else trazarFeature(feat);
-    }
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.68)';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    if (featPuno) {
+        let featPuno = null;
         ctx.beginPath();
-        trazarFeature(featPuno);
-        ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.94)';
-        ctx.lineWidth = 4.0;
+        for (const feat of peruDepartamentosGeo.features) {
+            const nom = String((feat.properties || {}).NOMBDEP || '').toUpperCase();
+            if (nom.includes('PUNO')) featPuno = feat;
+            else trazarFeature(feat);
+        }
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.68)';
+        ctx.lineWidth = 2.2;
         ctx.stroke();
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
 
-        const c = calcularCentroideAnilloPrincipal(featPuno);
-        if (c) {
-            const [cx, cy] = proyectarLonLatAPixel(c[0], c[1]);
-            ctx.font = `800 ${Math.round((satAreaActual === 'SPe' ? 22 : 16) * scale)}px Inter, sans-serif`;
+        if (featPuno) {
+            ctx.beginPath();
+            trazarFeature(featPuno);
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.94)';
+            ctx.lineWidth = 4.0;
+            ctx.stroke();
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2.1;
+            ctx.stroke();
+
+            const c = calcularCentroideAnilloPrincipal(featPuno);
+            if (c) {
+                const [cx, cy] = proyectarLonLatAPixel(c[0], c[1]);
+                ctx.font = `800 ${Math.round((satAreaActual === 'SPe' ? 22 : 16) * scale)}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = '#000000';
+                ctx.strokeText('PUNO', cx * scale, cy * scale);
+                ctx.fillStyle = '#fde047';
+                ctx.fillText('PUNO', cx * scale, cy * scale);
+            }
+        }
+    }
+
+    if (tieneEstacion) {
+        const [sx, sy] = proyectarLonLatAPixel(estacionSeleccionadaSat.lon, estacionSeleccionadaSat.lat);
+        if (sx >= 0 && sx <= satImgNaturalW && sy >= satMapYTop && sy <= satMapYTop + satMapHeight) {
+            const px = sx * scale;
+            const py = sy * scale;
+            const rOuter = (satAreaActual === 'SPe' ? 11 : 8) * scale;
+            const rInner = (satAreaActual === 'SPe' ? 5.5 : 4) * scale;
+            ctx.beginPath();
+            ctx.arc(px, py, rOuter, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(px, py, rInner, 0, Math.PI * 2);
+            ctx.fillStyle = '#ef4444';
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.font = `800 ${Math.max(10, Math.round((satAreaActual === 'SPe' ? 16 : 13) * scale))}px Inter, sans-serif`;
             ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.lineWidth = 3.5;
+            ctx.textBaseline = 'bottom';
+            ctx.lineWidth = 3.2;
             ctx.strokeStyle = '#000000';
-            ctx.strokeText('PUNO', cx * scale, cy * scale);
-            ctx.fillStyle = '#fde047';
-            ctx.fillText('PUNO', cx * scale, cy * scale);
+            ctx.strokeText(estacionSeleccionadaSat.nombre, px, py - rOuter - 3);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(estacionSeleccionadaSat.nombre, px, py - rOuter - 3);
         }
     }
     ctx.restore();
