@@ -20,6 +20,12 @@ function aplicarTema(tema) {
     } else if (ultimaSerie && ultimoNombreGrafica) {
         actualizarGraficas(ultimoNombreGrafica, ultimaSerie);
     }
+    if (typeof rsUltimoDetalle !== 'undefined' && rsUltimoDetalle && vistaPrincipalActual === 'radiosonda') {
+        renderizarRadiosondaCompleta(rsUltimoDetalle);
+    }
+    if (typeof uvPunoUltimo !== 'undefined' && uvPunoUltimo && vistaPrincipalActual === 'uv') {
+        renderizarGraficasUvPuno(uvPunoUltimo);
+    }
 }
 
 function toggleTheme() {

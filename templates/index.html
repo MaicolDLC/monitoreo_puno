@@ -22,16 +22,32 @@
             </div>
             <div class="header-divider"></div>
             <div class="header-title">
-                <h1>Monitoreo Meteorológico en Tiempo Real — Región Puno</h1>
+                <h1>Monitoreo Meteorológico en Tiempo Real, Puno</h1>
                 <p>Servicio Nacional de Meteorología e Hidrología del Perú</p>
             </div>
         </div>
         <div class="header-right">
+            <div class="top-nav-tabs" role="tablist" aria-label="Secciones principales">
+                <button class="top-tab-btn active" id="tab-monitoreo" onclick="cambiarVistaPrincipal('monitoreo')">
+                    🛰️ Monitoreo Puno
+                </button>
+                <button class="top-tab-btn" id="tab-radiosonda" onclick="cambiarVistaPrincipal('radiosonda')">
+                    🎈 Radiosonda
+                </button>
+                <button class="top-tab-btn" id="tab-uv" onclick="cambiarVistaPrincipal('uv')">
+                    ☀️ Radiación UV
+                </button>
+            </div>
             <div class="live-badge">
                 <span class="dot"></span>
                 EN VIVO
             </div>
             <div class="clock-pill" id="current-datetime">--</div>
+            <button class="icon-btn avisos-btn" id="btn-avisos-puno" onclick="abrirModalAvisosPuno()"
+                title="Avisos Meteorológicos oficiales de SENAMHI — Región Puno (alerta en tiempo real)">
+                ⚠️ Avisos Puno
+                <span class="avisos-count-badge" id="avisos-count-badge">0</span>
+            </button>
             <button class="icon-btn" onclick="forzarActualizacion()" title="Actualizar datos y satélite">
                 ↻ Actualizar
             </button>
@@ -57,28 +73,40 @@
                 </div>
                 <div class="sat-controls">
                     <span class="sat-origin-badge" id="sat-origin-badge">Conectando SENAMHI...</span>
-                    <button class="sat-btn active" id="btn-area-Per" onclick="cambiarSectorYVista('Per', 'peru')"
-                        title="Mapa nacional SENAMHI (Perú completo)">Perú</button>
-                    <button class="sat-btn" id="btn-area-SPe" onclick="cambiarSectorYVista('SPe', 'peru')"
-                        title="Sector oficial Sur del Perú de SENAMHI en alta resolución">Sur Perú</button>
                     <button class="sat-btn" id="btn-view-puno" onclick="irAVista('puno')"
                         title="Enfocar directamente la Región Puno">Zoom Puno</button>
+                    <button class="sat-btn active" id="btn-toggle-borders" onclick="toggleLimitesRegionales()"
+                        title="Mostrar / ocultar delimitación regional y resaltado de Puno">
+                        🗺️ Regiones / Puno
+                    </button>
+                    <button class="sat-btn" id="btn-download-gif" onclick="descargarGifSatelite()"
+                        title="Generar y descargar GIF animado de este canal con regiones delimitadas">
+                        ⬇ GIF
+                    </button>
                 </div>
             </div>
 
             <div class="sat-band-bar">
-                <span class="sat-band-label">Banda / GIF:</span>
-                <select id="sat-band-select" class="sat-band-select" onchange="cambiarBandaSatelite(this.value)">
-                    <option value="C13">Canal 13 [10.33 µm] — Infrarrojo Banda Limpia (Temp. de brillo)</option>
-                </select>
-                <button class="sat-btn active" id="btn-toggle-borders" onclick="toggleLimitesRegionales()"
-                    title="Mostrar / ocultar delimitación regional y resaltado de Puno">
-                    🗺️ Regiones / Puno
-                </button>
-                <button class="sat-btn" id="btn-download-gif" onclick="descargarGifSatelite()"
-                    title="Generar y descargar GIF animado de esta banda con regiones delimitadas">
-                    ⬇ GIF
-                </button>
+                <div class="sat-select-group">
+                    <label class="sat-band-label" for="sat-product-select">Satélite:</label>
+                    <select id="sat-product-select" class="sat-band-select sat-select-sm"
+                        onchange="cambiarProductoSatelite(this.value)">
+                        <option value="goes19">GOES 19</option>
+                    </select>
+                </div>
+                <div class="sat-select-group">
+                    <label class="sat-band-label" for="sat-area-select">Área:</label>
+                    <select id="sat-area-select" class="sat-band-select sat-select-md"
+                        onchange="cambiarAreaSatelite(this.value)">
+                        <option value="Per">PERÚ</option>
+                    </select>
+                </div>
+                <div class="sat-select-group sat-select-channel">
+                    <label class="sat-band-label" for="sat-band-select">Canal:</label>
+                    <select id="sat-band-select" class="sat-band-select" onchange="cambiarCanalSatelite(this.value)">
+                        <option value="342">IMAGENES - ABI · Infrarrojo Banda Limpia</option>
+                    </select>
+                </div>
             </div>
 
             <div class="senamhi-sat-frame" id="senamhi-sat-frame">
@@ -108,8 +136,10 @@
 
                     <div class="sat-puno-legend" id="sat-puno-legend">
                         <span id="legend-regiones-item"><i class="legend-line-reg"></i> Regiones</span>
-                        <span id="legend-puno-item" style="color:#fde047;"><i class="legend-line-puno"></i> Región Puno</span>
-                        <span id="legend-station-item" style="color:#fda4af; display:none;"><i class="legend-dot-station"></i> <span id="legend-station-name">Estación</span></span>
+                        <span id="legend-puno-item" style="color:#fde047;"><i class="legend-line-puno"></i> Región
+                            Puno</span>
+                        <span id="legend-station-item" style="color:#fda4af; display:none;"><i
+                                class="legend-dot-station"></i> <span id="legend-station-name">Estación</span></span>
                     </div>
 
                     <div class="sat-cap-legend" id="sat-cap-legend">
@@ -138,10 +168,12 @@
                 <!-- Controles de reproducción de la secuencia -->
                 <div class="sat-player-bar">
                     <div class="sat-player-controls">
-                        <button class="play-btn step-btn" onclick="pasoFrameSat(-1)" title="Fotograma anterior">◀</button>
+                        <button class="play-btn step-btn" onclick="pasoFrameSat(-1)"
+                            title="Fotograma anterior">◀</button>
                         <button class="play-btn" id="play-pause-btn" onclick="togglePlaySat()"
                             title="Pausar / Reproducir">❚❚</button>
-                        <button class="play-btn step-btn" onclick="pasoFrameSat(1)" title="Fotograma siguiente">▶</button>
+                        <button class="play-btn step-btn" onclick="pasoFrameSat(1)"
+                            title="Fotograma siguiente">▶</button>
                         <button class="sat-speed-btn" id="sat-speed-btn" onclick="cambiarVelocidadSat()"
                             title="Cambiar velocidad de animación (0.5x / 1x / 2x)">1x</button>
                     </div>
@@ -154,9 +186,12 @@
             </div>
         </section>
 
-        <!-- DERECHA (51%): MAPA OSM + VARIABLES + SERIE 15 DÍAS / 48 H -->
-        <section class="right-panel">
-            <div class="card map-card">
+        <div class="resizer-col" id="resizer-col" title="Arrastra para ajustar el ancho entre Satélite y Estaciones">
+        </div>
+
+        <!-- DERECHA: MAPA OSM + VARIABLES + SERIE / RADIOSONDA / UV -->
+        <section class="right-panel" id="right-panel">
+            <div class="card map-card" id="map-card">
                 <div class="card-header" style="margin-bottom: 7px;">
                     <div class="card-title">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -164,7 +199,7 @@
                             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                             <circle cx="12" cy="10" r="3" />
                         </svg>
-                        Estaciones Puno (<span id="station-count">62</span>)
+                        Estaciones Puno (<span id="station-count">81</span>)
                     </div>
                     <div class="map-tools">
                         <button class="filter-pill active" id="flt-ALL"
@@ -172,6 +207,8 @@
                         <button class="filter-pill" id="flt-AUT" onclick="filtrarEstaciones('AUT')">Automáticas</button>
                         <button class="filter-pill" id="flt-REAL" onclick="filtrarEstaciones('REAL')">Real</button>
                         <button class="filter-pill" id="flt-DIF" onclick="filtrarEstaciones('DIF')">Diferido</button>
+                        <button class="filter-pill" id="flt-HID"
+                            onclick="filtrarEstaciones('HID')">Hidrológicas</button>
                         <input type="text" id="station-search" class="station-search" placeholder="Buscar estación..."
                             oninput="buscarEstacionTexto(this.value)">
                         <select id="station-select" class="station-select" onchange="seleccionarPorCodigo(this.value)">
@@ -182,7 +219,9 @@
                 <div id="map"></div>
             </div>
 
-            <div class="card metrics-card">
+            <div class="resizer-row" id="resizer-map-metrics" title="Arrastra para ajustar la altura del mapa"></div>
+
+            <div class="card metrics-card" id="metrics-card">
                 <div class="card-header" style="margin-bottom: 7px;">
                     <div class="card-title">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -202,15 +241,15 @@
                 <div class="kpi-grid">
                     <div class="kpi-box">
                         <div class="kpi-head">
-                            <span class="kpi-label">Temp. Actual</span>
+                            <span class="kpi-label" id="kpi-lbl-1">Temp. Actual</span>
                         </div>
                         <div class="kpi-value" id="kpi-temp">-- °C</div>
-                        <div class="kpi-sub">Ambiente</div>
+                        <div class="kpi-sub" id="kpi-sub-1">Ambiente</div>
                     </div>
 
                     <div class="kpi-box" id="kpi-box-temp">
                         <div class="kpi-head">
-                            <span class="kpi-label">Tmáx / Tmín</span>
+                            <span class="kpi-label" id="kpi-lbl-2">Tmáx / Tmín</span>
                             <span class="kpi-alert-pill" id="kpi-alert-temp"></span>
                         </div>
                         <div class="kpi-value" style="font-size: 0.98rem;">
@@ -222,15 +261,15 @@
 
                     <div class="kpi-box">
                         <div class="kpi-head">
-                            <span class="kpi-label">Humedad (HR)</span>
+                            <span class="kpi-label" id="kpi-lbl-3">Humedad (HR)</span>
                         </div>
                         <div class="kpi-value" id="kpi-hr">-- %</div>
-                        <div class="kpi-sub">Relativa</div>
+                        <div class="kpi-sub" id="kpi-sub-3">Relativa</div>
                     </div>
 
                     <div class="kpi-box" id="kpi-box-wind">
                         <div class="kpi-head">
-                            <span class="kpi-label">Viento</span>
+                            <span class="kpi-label" id="kpi-lbl-4">Viento</span>
                             <span class="kpi-alert-pill" id="kpi-alert-wind"></span>
                         </div>
                         <div class="kpi-value" id="kpi-wind">-- m/s</div>
@@ -242,51 +281,45 @@
 
                     <div class="kpi-box" id="kpi-box-precip">
                         <div class="kpi-head">
-                            <span class="kpi-label">Precipitación</span>
+                            <span class="kpi-label" id="kpi-lbl-5">Precipitación</span>
                             <span class="kpi-alert-pill" id="kpi-alert-precip"></span>
                         </div>
                         <div class="kpi-value" id="kpi-precip">-- mm</div>
-                        <div class="kpi-sub">Último reporte</div>
+                        <div class="kpi-sub" id="kpi-sub-5">Último reporte</div>
                     </div>
 
                     <div class="kpi-box">
                         <div class="kpi-head">
-                            <span class="kpi-label">Presión Atm.</span>
+                            <span class="kpi-label" id="kpi-lbl-6">Presión Atm.</span>
                         </div>
                         <div class="kpi-value" id="kpi-presion">-- hPa</div>
-                        <div class="kpi-sub">Superficie</div>
+                        <div class="kpi-sub" id="kpi-sub-6">Superficie</div>
                     </div>
                 </div>
             </div>
 
-            <div class="card charts-card">
+            <div class="resizer-row" id="resizer-metrics-charts"
+                title="Arrastra para ajustar la altura de las gráficas"></div>
+
+            <div class="card charts-card" id="charts-card">
                 <div class="card-header" style="margin-bottom: 5px;">
-                    <div class="card-title">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2.2">
-                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                        </svg>
-                        <span><span id="chart-station-title">--</span></span>
-                        <span class="chart-range-pill" id="chart-range-badge">--</span>
-                    </div>
+                    <span id="chart-station-title" style="display:none;">--</span>
                     <div class="charts-toolbar">
                         <div class="source-switch" title="Cambiar vista de las gráficas">
                             <button class="source-btn active" id="btn-mode-diario"
                                 onclick="cambiarModoGrafica('diario')">📅 Diario</button>
-                            <button class="source-btn" id="btn-mode-horario"
-                                onclick="cambiarModoGrafica('horario')">🕒 48 h</button>
-                            <button class="source-btn" id="btn-mode-viento"
-                                onclick="cambiarModoGrafica('viento')">🧭 Viento</button>
+                            <button class="source-btn" id="btn-mode-horario" onclick="cambiarModoGrafica('horario')">🕒
+                                48 h</button>
+                            <button class="source-btn" id="btn-mode-viento" onclick="cambiarModoGrafica('viento')">🧭
+                                Viento</button>
                         </div>
-                        <div class="source-switch" title="Elegir fuente de datos de la estación">
-                            <button class="source-btn active" id="btn-src-senamhi"
-                                onclick="cambiarFuenteDatosEstacion('senamhi')">
-                                🏛️ SENAMHI
-                            </button>
-                            <button class="source-btn" id="btn-src-openmeteo"
-                                onclick="cambiarFuenteDatosEstacion('open_meteo')">
-                                🌐 Open-Meteo
-                            </button>
+                        <div class="date-range-group"
+                            title="Rango de fechas (por defecto últimos 15 días; cambia cualquier fecha para actualizar)">
+                            <input type="date" id="date-from" class="date-input" aria-label="Fecha inicio"
+                                onchange="alCambiarRangoFechas()">
+                            <span class="date-sep">–</span>
+                            <input type="date" id="date-to" class="date-input" aria-label="Fecha fin"
+                                onchange="alCambiarRangoFechas()">
                         </div>
                         <div class="chart-export-group">
                             <button class="sat-btn chart-export-btn" onclick="descargarGraficasPng()"
@@ -296,30 +329,355 @@
                 </div>
 
                 <div class="charts-summary-bar" id="charts-summary-bar">
-                    <span class="summary-chip" id="sum-chip-1">Tmáx pico: <b id="sum-tmax" class="temp-max">--</b></span>
+                    <span class="chart-range-pill" id="chart-range-badge">--</span>
+                    <span class="summary-chip" id="sum-chip-1">Tmáx pico: <b id="sum-tmax"
+                            class="temp-max">--</b></span>
                     <span class="summary-chip" id="sum-chip-2">Tmín mín: <b id="sum-tmin" class="temp-min">--</b></span>
                     <span class="summary-chip" id="sum-chip-3">Acumulado: <b id="sum-precip">--</b></span>
                     <span class="summary-chip" id="sum-rain-chip">Días lluvia: <b id="sum-rain-days">--</b></span>
                 </div>
 
-                <div class="charts-grid">
+                <div class="charts-grid" id="charts-grid">
                     <div class="chart-box"><canvas id="tempChart"></canvas></div>
+                    <div class="resizer-col resizer-col-inner" id="resizer-charts-split"
+                        title="Arrastra para ajustar ancho entre gráficas"></div>
                     <div class="chart-box"><canvas id="precipChart"></canvas></div>
                     <div class="charts-empty-msg" id="charts-empty-msg">
                         <span id="charts-empty-text">Esta estación no registra datos publicados en el portal oficial de
                             SENAMHI.</span>
-                        <button class="sat-btn" onclick="cambiarFuenteDatosEstacion('open_meteo')">Ver estimación en
-                            Open-Meteo</button>
                     </div>
                 </div>
             </div>
         </section>
     </main>
 
+    <!-- VISTA COMPLETA: RADIOSONDEO SENAMHI (SKEW-T / LOG-P + HODÓGRAFO + ÍNDICES) -->
+    <section class="full-tab-view" id="view-radiosonda" style="display:none;">
+        <div class="card full-tab-toolbar">
+            <div class="card-title">
+                🎈 Radiosondeo, Puno
+                <span class="chart-range-pill" id="rs-meta-badge">Conectando SENAMHI...</span>
+            </div>
+            <div class="rs-toolbar-controls">
+                <label class="sat-band-label" for="rs-station-select">Estación:</label>
+                <select id="rs-station-select" class="sat-band-select sat-select-sm"
+                    onchange="cambiarEstacionRadiosonda(this.value)"></select>
+                <label class="sat-band-label" for="rs-launch-select">Lanzamiento:</label>
+                <select id="rs-launch-select" class="sat-band-select sat-select-md"
+                    onchange="cambiarLanzamientoRadiosonda(this.value)"></select>
+                <label class="sat-band-label" for="rs-phase-select">Fase:</label>
+                <select id="rs-phase-select" class="sat-band-select sat-select-sm"
+                    onchange="cambiarFaseRadiosonda(this.value)">
+                    <option value="auto">Auto</option>
+                    <option value="ascent">Ascenso</option>
+                    <option value="descent">Descenso</option>
+                </select>
+                <button class="sat-btn" onclick="descargarRadiosondaPng()"
+                    title="Descargar Skew-T, Hodógrafo e Índices en Ultra-HD (PNG)">⬇ PNG HD</button>
+                <a class="sat-btn" href="https://observatorio.senamhi.gob.pe/investigadores/tiempo/radiosondeo"
+                    target="_blank" rel="noopener noreferrer" style="text-decoration:none;"
+                    title="Abrir visor oficial de SENAMHI en nueva pestaña">↗ SENAMHI</a>
+            </div>
+        </div>
+
+        <div class="rs-workspace-grid" id="rs-workspace-grid">
+            <div class="card rs-left-col" id="rs-left-col">
+                <div class="card-header" style="margin-bottom:4px;">
+                    <div class="card-title">Viento — Hodógrafo (kt)</div>
+                </div>
+                <div class="rs-hodograph-wrap">
+                    <canvas id="rs-hodograph-canvas"></canvas>
+                </div>
+                <div class="rs-hodo-legend">
+                    <span><i style="background:#0d9488"></i>0–1 km</span>
+                    <span><i style="background:#0284c7"></i>1–3 km</span>
+                    <span><i style="background:#7c3aed"></i>3–6 km</span>
+                    <span><i style="background:#db2777"></i>6–9 km</span>
+                    <span><i style="background:#dc2626"></i>&gt;9 km</span>
+                </div>
+                <div class="rs-level-card" id="rs-level-card">
+                    <div class="rs-level-head">
+                        <span class="rs-level-title">NIVEL SELECCIONADO</span>
+                        <span class="meta-badge" id="rs-level-phase">ASCENSO</span>
+                    </div>
+                    <div class="rs-level-pres" id="rs-lvl-pres">-- hPa</div>
+                    <div class="rs-level-grid">
+                        <div><small>ALTITUD</small><b id="rs-lvl-alt">-- m</b></div>
+                        <div><small>HORA UTC</small><b id="rs-lvl-time">--</b></div>
+                        <div><small>TEMPERATURA</small><b id="rs-lvl-temp" style="color:#dc2626;">-- °C</b></div>
+                        <div><small>PUNTO DE ROCÍO</small><b id="rs-lvl-td" style="color:#15803d;">-- °C</b></div>
+                        <div><small>HUMEDAD REL.</small><b id="rs-lvl-rh">-- %</b></div>
+                        <div><small>VIENTO</small><b id="rs-lvl-wind">--</b></div>
+                        <div><small>VEL. VERTICAL</small><b id="rs-lvl-vz">-- m/s</b></div>
+                        <div><small>POSICIÓN</small><b id="rs-lvl-pos">--</b></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="resizer-col" id="resizer-rs-1" title="Arrastra para ajustar ancho del Hodógrafo"></div>
+
+            <div class="card rs-center-col" id="rs-center-col">
+                <div class="card-header" style="margin-bottom:4px;">
+                    <div class="card-title">PERFIL TERMODINÁMICO · Skew-T / Log-P</div>
+                    <div class="rs-skew-legend" id="rs-skew-legend">
+                        <span style="color:#dc2626;">▬ Temperatura</span>
+                        <span style="color:#15803d;">▬ Punto de Rocío</span>
+                        <span id="rs-leg-parcel" style="color:#7c3aed;">┈ Parcela</span>
+                    </div>
+                </div>
+                <div class="rs-skewt-wrap" id="rs-pane-skewt">
+                    <canvas id="rs-skewt-canvas"></canvas>
+                </div>
+            </div>
+
+            <div class="resizer-col" id="resizer-rs-2" title="Arrastra para ajustar ancho del Diagnóstico"></div>
+
+            <div class="card rs-right-col" id="rs-right-col">
+                <div class="card-header" style="margin-bottom:4px;">
+                    <div class="card-title">DIAGNÓSTICO CONVECTIVO · Índices</div>
+                </div>
+                <div class="rs-capecin-wrap">
+                    <canvas id="rs-capecin-chart"></canvas>
+                </div>
+                <div class="rs-indices-grid" id="rs-indices-grid">
+                    <div class="kpi-box">
+                        <div class="kpi-label">CAPE (SB)</div>
+                        <div class="kpi-value" id="rs-sbcape">--</div>
+                        <div class="kpi-sub" id="rs-sbcape-st">--</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div class="kpi-label">CIN (SB)</div>
+                        <div class="kpi-value" id="rs-sbcin">--</div>
+                        <div class="kpi-sub" id="rs-sbcin-st">--</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div class="kpi-label">PWAT</div>
+                        <div class="kpi-value" id="rs-pwat">--</div>
+                        <div class="kpi-sub" id="rs-pwat-st">--</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div class="kpi-label">LCL</div>
+                        <div class="kpi-value" id="rs-lcl">--</div>
+                        <div class="kpi-sub" id="rs-lcl-st">--</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div class="kpi-label">LFC</div>
+                        <div class="kpi-value" id="rs-lfc">--</div>
+                        <div class="kpi-sub" id="rs-lfc-st">--</div>
+                    </div>
+                    <div class="kpi-box">
+                        <div class="kpi-label">EL</div>
+                        <div class="kpi-value" id="rs-el">--</div>
+                        <div class="kpi-sub" id="rs-el-st">--</div>
+                    </div>
+                </div>
+                <details class="rs-more-indices" open>
+                    <summary>Más índices y cizalladura</summary>
+                    <div class="rs-indices-grid" style="margin-top:6px;">
+                        <div class="kpi-box">
+                            <div class="kpi-label">MLCAPE / MUCAPE</div>
+                            <div class="kpi-value" id="rs-mlmu">--</div>
+                            <div class="kpi-sub">J/kg</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">K-Index / TT</div>
+                            <div class="kpi-value" id="rs-kidx">--</div>
+                            <div class="kpi-sub">Estabilidad</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Isoterma 0°C</div>
+                            <div class="kpi-value" id="rs-frz">--</div>
+                            <div class="kpi-sub">Nivel congel.</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Cizalladura</div>
+                            <div class="kpi-value" id="rs-shear">--</div>
+                            <div class="kpi-sub">0-1 / 0-3 / 0-6 km</div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <!-- VISTA COMPLETA: RADIACIÓN UV OFICIAL SENAMHI — REGIÓN PUNO -->
+    <section class="full-tab-view" id="view-uv" style="display:none;">
+        <div class="card full-tab-toolbar">
+            <div class="card-title">
+                ☀️ Vigilancia y Pronóstico de Radiación Ultravioleta (IUV), Puno
+                <span class="chart-range-pill" id="uv-puno-badge">Conectando SENAMHI...</span>
+            </div>
+            <div class="rs-toolbar-controls">
+                <button class="sat-btn" onclick="cargarUvPunoVista(true)" title="Actualizar lecturas en vivo">↻
+                    Actualizar</button>
+                <button class="sat-btn" onclick="descargarUvPunoPng()" title="Descargar gráficas UV en Ultra-HD">⬇ PNG
+                    HD</button>
+                <a class="sat-btn" href="https://observatorio.senamhi.gob.pe/investigadores/tiempo/radiacion-uv"
+                    target="_blank" rel="noopener noreferrer" style="text-decoration:none;"
+                    title="Abrir visor oficial UV de SENAMHI">↗ SENAMHI</a>
+            </div>
+        </div>
+
+        <div class="uv-puno-grid" id="uv-puno-grid">
+            <!-- COLUMNA IZQUIERDA: VIGILANCIA EN VIVO PUNO UV + PRONÓSTICO CAPITAL -->
+            <div class="card uv-puno-left">
+                <div class="card-header" style="margin-bottom:4px;">
+                    <div class="card-title">Estación en Vivo: PUNO UV (115141)</div>
+                </div>
+                <div class="uv-live-hero">
+                    <div class="uv-live-badge" id="uv-live-num">--</div>
+                    <div class="uv-live-meta">
+                        <div class="uv-live-cat" id="uv-live-cat">--</div>
+                        <div class="uv-live-sub" id="uv-live-period">Promedio 30 min: --</div>
+                        <div class="uv-live-sub" id="uv-live-exact">Valor exacto: -- · Altitud: 3,840 m</div>
+                    </div>
+                </div>
+
+                <div class="uv-live-hero" style="padding:7px 9px;gap:9px;">
+                    <div class="uv-live-badge" id="uv-ayer-num"
+                        style="width:42px;height:42px;font-size:1.15rem;border-radius:10px;background:#7e73c9;color:#fff;">
+                        --</div>
+                    <div class="uv-live-meta">
+                        <div class="uv-live-cat" id="uv-ayer-title" style="font-size:0.78rem;">Máximo medido AYER (--)
+                        </div>
+                        <div class="uv-live-sub" id="uv-ayer-meta">IUV pico: -- · Hora: --</div>
+                    </div>
+                </div>
+
+                <div class="uv-fc-pair">
+                    <div class="uv-day-card">
+                        <div class="uv-day-title" id="uv-fc-d1-title">Pronóstico HOY (Puno)</div>
+                        <div class="uv-big-num" id="uv-fc-d1-num">--</div>
+                        <div class="uv-risk-badge" id="uv-fc-d1-cat">--</div>
+                        <div class="uv-range-sub" id="uv-fc-d1-peak">Mediodía solar: --</div>
+                    </div>
+                    <div class="uv-day-card">
+                        <div class="uv-day-title" id="uv-fc-d2-title">Pronóstico MAÑANA (Puno)</div>
+                        <div class="uv-big-num" id="uv-fc-d2-num">--</div>
+                        <div class="uv-risk-badge" id="uv-fc-d2-cat">--</div>
+                        <div class="uv-range-sub" id="uv-fc-d2-peak">Mediodía solar: --</div>
+                    </div>
+                </div>
+
+                <div class="uv-scale-bar">
+                    <span style="background:#67b344;">1–2 Baja</span>
+                    <span style="background:#fcab3f;color:#111;">3–5 Mod.</span>
+                    <span style="background:#fc8a42;color:#111;">6–7 Alta</span>
+                    <span style="background:#e6495c;">8–10 Muy Alta</span>
+                    <span style="background:#7e73c9;">11+ Extrema</span>
+                </div>
+
+                <div class="uv-recs-wrap">
+                    <div class="kpi-label" style="margin-bottom:5px;">Recomendaciones OMS / SENAMHI:</div>
+                    <div class="uv-recs-list" id="uv-puno-recs"></div>
+                </div>
+            </div>
+
+            <div class="resizer-col" id="resizer-uv-1" title="Arrastra para ajustar ancho"></div>
+
+            <!-- COLUMNA CENTRAL: CURVA EN VIVO PUNO UV + BARRAS 13 PROVINCIAS -->
+            <div class="card uv-puno-center">
+                <div class="uv-charts-stack">
+                    <div class="chart-box"><canvas id="uvLiveChart"></canvas></div>
+                    <div class="chart-box"><canvas id="uvProvinciasChart"></canvas></div>
+                </div>
+            </div>
+
+            <div class="resizer-col" id="resizer-uv-2" title="Arrastra para ajustar ancho"></div>
+
+            <!-- COLUMNA DERECHA: TABLAS OFICIALES (13 PROVINCIAS / LECTURAS PUNO UV) -->
+            <div class="card uv-puno-right">
+                <div class="card-header" style="margin-bottom:6px;">
+                    <div class="source-switch" style="width:100%;">
+                        <button class="source-btn active" id="btn-uv-tab-prov" onclick="cambiarTablaUv('provincias')"
+                            style="flex:1;">🏛️ 13 Prov.</button>
+                        <button class="source-btn" id="btn-uv-tab-lect" onclick="cambiarTablaUv('lecturas')"
+                            style="flex:1;">⏱️ Hoy</button>
+                        <button class="source-btn" id="btn-uv-tab-ayer" onclick="cambiarTablaUv('ayer')"
+                            style="flex:1;">⏮️ Ayer</button>
+                    </div>
+                </div>
+                <div class="uv-table-wrap" id="uv-table-prov-wrap">
+                    <table class="uv-table">
+                        <thead>
+                            <tr>
+                                <th>Provincia</th>
+                                <th>Hoy</th>
+                                <th>Mañana</th>
+                                <th>Pico</th>
+                            </tr>
+                        </thead>
+                        <tbody id="uv-table-prov-body"></tbody>
+                    </table>
+                </div>
+                <div class="uv-table-wrap" id="uv-table-lect-wrap" style="display:none;">
+                    <table class="uv-table">
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>IUV</th>
+                                <th>Categoría</th>
+                            </tr>
+                        </thead>
+                        <tbody id="uv-table-lect-body"></tbody>
+                    </table>
+                </div>
+                <div class="uv-table-wrap" id="uv-table-ayer-wrap" style="display:none;">
+                    <table class="uv-table">
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>IUV</th>
+                                <th>Categoría</th>
+                            </tr>
+                        </thead>
+                        <tbody id="uv-table-ayer-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MODAL: AVISOS METEOROLÓGICOS OFICIALES SENAMHI — REGIÓN PUNO -->
+    <div class="avisos-modal-backdrop" id="avisos-modal" style="display:none;" onclick="if(event.target===this) cerrarModalAvisosPuno()">
+        <div class="avisos-modal-card">
+            <div class="avisos-modal-header">
+                <div>
+                    <div class="card-title" style="font-size:0.98rem;">⚠️ Avisos Meteorológicos Oficiales — Región Puno</div>
+                    <div class="meta-updated" id="avisos-modal-updated">Consultando SENAMHI...</div>
+                </div>
+                <div class="avisos-modal-actions">
+                    <button class="sat-btn active" id="btn-avisos-sound" onclick="toggleSonidoAvisos()" title="Activar o silenciar sonido de alerta ante nuevos avisos">🔔 Sonido: ON</button>
+                    <button class="sat-btn" onclick="probarSonidoAlertaAviso()" title="Probar el sonido de alerta en tiempo real">🔊 Probar</button>
+                    <button class="sat-btn" onclick="cargarAvisosPuno(true, false)" title="Actualizar avisos desde SENAMHI">↻ Actualizar</button>
+                    <a class="sat-btn" href="https://www.senamhi.gob.pe/?p=monitoreo-regional" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Abrir página oficial de Monitoreo Regional SENAMHI">↗ SENAMHI</a>
+                    <button class="sat-btn" onclick="cerrarModalAvisosPuno()" title="Cerrar">✕</button>
+                </div>
+            </div>
+            <div class="avisos-modal-body" id="avisos-modal-body">
+                <div style="padding:18px;text-align:center;color:var(--text-muted);font-size:0.82rem;">Cargando avisos oficiales de Puno...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST DE ALERTA EN TIEMPO REAL PARA NUEVOS AVISOS EN PUNO -->
+    <div class="avisos-toast" id="avisos-toast" style="display:none;">
+        <div class="avisos-toast-head">
+            <strong id="avisos-toast-title">🚨 Nuevo Aviso SENAMHI — Puno</strong>
+            <button class="avisos-toast-close" onclick="cerrarToastAviso()" title="Cerrar">✕</button>
+        </div>
+        <div class="avisos-toast-msg" id="avisos-toast-msg"></div>
+        <div class="avisos-toast-foot">
+            <button class="sat-btn active" onclick="cerrarToastAviso(); abrirModalAvisosPuno();">Ver detalle</button>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="{{ url_for('static', filename='js/resizer.js') }}"></script>
     <script src="{{ url_for('static', filename='js/satellite.js') }}"></script>
     <script src="{{ url_for('static', filename='js/gif-exporter.js') }}"></script>
     <script src="{{ url_for('static', filename='js/stations.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/atmosphere.js') }}"></script>
     <script src="{{ url_for('static', filename='js/theme-clock.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

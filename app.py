@@ -1,11 +1,22 @@
+import os
+
 from flask import Flask, Response, jsonify, render_template, request
 import urllib3
 
+from services.atmosphere import (
+    obtener_avisos_puno,
+    obtener_detalle_radiosonda,
+    obtener_estaciones_radiosonda,
+    obtener_lanzamientos_radiosonda,
+    obtener_uv_puno,
+)
 from services.config import ESTACIONES_PUNO, SAT_AREA_BBOX
 from services.geojson import obtener_peru_geojson, obtener_puno_geojson
 from services.satellite import (
+    obtener_areas_senamhi,
     obtener_catalogo_bandas_senamhi,
     obtener_imagen_satelite_proxy,
+    obtener_productos_senamhi,
     obtener_stream_satelite,
 )
 from services.stations import (
@@ -33,17 +44,31 @@ def api_puno_geojson():
     return jsonify(obtener_puno_geojson())
 
 
+@app.route("/api/satelite/productos")
+def api_satelite_productos():
+    forzar = request.args.get("refresh") == "1"
+    return jsonify({"productos": obtener_productos_senamhi(forzar=forzar)})
+
+
+@app.route("/api/satelite/areas")
+def api_satelite_areas():
+    product = request.args.get("product", "goes19").strip() or "goes19"
+    forzar = request.args.get("refresh") == "1"
+    return jsonify({
+        "product": product,
+        "areas": obtener_areas_senamhi(product=product, forzar=forzar),
+    })
+
+
 @app.route("/api/satelite/bandas")
 def api_satelite_bandas():
-    area = request.args.get("area", "Per").strip()
+    product = request.args.get("product", "goes19").strip() or "goes19"
+    area = request.args.get("area", "Per").strip() or "Per"
     forzar = request.args.get("refresh") == "1"
-    cat = obtener_catalogo_bandas_senamhi(area=area, forzar=forzar)
+    cat = obtener_catalogo_bandas_senamhi(product=product, area=area, forzar=forzar)
     return jsonify({
-        "area": area if area in SAT_AREA_BBOX else "Per",
-        "areas_disponibles": [
-            {"id": "Per", "label": "Perú Completo"},
-            {"id": "SPe", "label": "Sur del Perú (Puno HD)"},
-        ],
+        "product": product,
+        "area": area,
         "grupos": cat["grupos"],
     })
 
@@ -51,9 +76,19 @@ def api_satelite_bandas():
 @app.route("/api/satelite")
 def api_satelite():
     forzar = request.args.get("refresh") == "1"
-    banda = request.args.get("banda", "C13").strip() or "C13"
+    product = request.args.get("product", "goes19").strip() or "goes19"
     area = request.args.get("area", "Per").strip() or "Per"
-    return jsonify(obtener_stream_satelite(banda=banda, area=area, forzar=forzar))
+    image_id = request.args.get("id", "").strip() or None
+    banda = request.args.get("banda", "C13").strip() or "C13"
+    return jsonify(
+        obtener_stream_satelite(
+            product=product,
+            area=area,
+            image_id=image_id,
+            banda=banda,
+            forzar=forzar,
+        )
+    )
 
 
 @app.route("/api/satelite/proxy")
@@ -86,9 +121,56 @@ def api_detalle_estacion(identificador):
         return jsonify({"error": "Estación no encontrada"}), 404
 
     forzar = request.args.get("refresh") == "1"
-    payload, status_code = obtener_detalle_estacion(est, forzar=forzar)
+    desde = request.args.get("desde", "").strip() or None
+    hasta = request.args.get("hasta", "").strip() or None
+    payload, status_code = obtener_detalle_estacion(
+        est,
+        forzar=forzar,
+        fecha_inicio_str=desde,
+        fecha_fin_str=hasta,
+    )
+    return jsonify(payload), status_code
+
+
+@app.route("/api/radiosonda/estaciones")
+def api_radiosonda_estaciones():
+    forzar = request.args.get("refresh") == "1"
+    return jsonify({"estaciones": obtener_estaciones_radiosonda(forzar=forzar)})
+
+
+@app.route("/api/radiosonda/lanzamientos")
+def api_radiosonda_lanzamientos():
+    station_id = request.args.get("station_id", "1").strip() or "1"
+    forzar = request.args.get("refresh") == "1"
+    return jsonify({
+        "station_id": station_id,
+        "lanzamientos": obtener_lanzamientos_radiosonda(station_id=station_id, forzar=forzar),
+    })
+
+
+@app.route("/api/radiosonda/perfil")
+def api_radiosonda_perfil():
+    sounding_id = request.args.get("sounding_id", "").strip()
+    phase = request.args.get("phase", "auto").strip() or "auto"
+    forzar = request.args.get("refresh") == "1"
+    payload, status_code = obtener_detalle_radiosonda(sounding_id=sounding_id, phase=phase, forzar=forzar)
+    return jsonify(payload), status_code
+
+
+@app.route("/api/uv/puno")
+def api_uv_puno():
+    forzar = request.args.get("refresh") == "1"
+    payload, status_code = obtener_uv_puno(forzar=forzar)
+    return jsonify(payload), status_code
+
+
+@app.route("/api/avisos/puno")
+def api_avisos_puno():
+    forzar = request.args.get("refresh") == "1"
+    payload, status_code = obtener_avisos_puno(forzar=forzar)
     return jsonify(payload), status_code
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG", "1") == "1")

@@ -15,8 +15,19 @@ setInterval(actualizarReloj, 1000);
 
 cargarContornoPuno();
 cargarPeruGeojsonSatelite();
-cargarCatalogoBandas('Per', 'C13').then(() => cargarSatelite(false));
+async function inicializarSatelite() {
+    await cargarCatalogoProductos('goes19');
+    await cargarCatalogoAreas(satProductoActual, 'Per');
+    await cargarCatalogoBandas(satProductoActual, satAreaActual, 'C13');
+    await cargarSatelite(false);
+}
+
+inicializarSatelite();
 cargarEstaciones();
+if (typeof cargarAvisosPuno === 'function') {
+    cargarAvisosPuno(false, false);
+    setInterval(() => cargarAvisosPuno(true, true), 120000);
+}
 
 setInterval(() => cargarSatelite(false), 600000);
 setInterval(() => {

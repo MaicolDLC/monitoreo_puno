@@ -112,6 +112,7 @@ def obtener_indice_senamhi():
 def buscar_meta_senamhi(est):
     idx = obtener_indice_senamhi()
     cod = est["cod"].upper()
+    ico_esp = est.get("ico", "M").upper()
 
     if cod in idx["by_cod"]:
         return idx["by_cod"][cod]
@@ -120,7 +121,7 @@ def buscar_meta_senamhi(est):
     mejor_dist = 999.0
     nom_obj = normalizar_texto(est["nombre"])
     for item in idx["lista"]:
-        if item["ico"] != "M":
+        if item["ico"] != ico_esp:
             continue
         if item["lat"] is not None and item["lon"] is not None:
             dist = math.hypot(item["lat"] - est["lat"], item["lon"] - est["lon"])
@@ -132,7 +133,7 @@ def buscar_meta_senamhi(est):
         return mejor
 
     for item in idx["lista"]:
-        if item["ico"] == "M" and item["nombre_norm"] == nom_obj and item["cate"] == est["cate"].upper():
+        if item["ico"] == ico_esp and item["nombre_norm"] == nom_obj and item["cate"] == est["cate"].upper():
             return item
     return None
 
@@ -142,13 +143,14 @@ def construir_urls_candidatas(est, meta, periodo):
     cod = (meta["cod"] if meta else est["cod"]).upper()
     cod_local = est["cod"].upper()
     cod_old = (meta["cod_old"] if meta else "").upper()
-    t_e = (meta["ico"] if (meta and meta.get("ico")) else "M")
+    t_e = (meta["ico"] if (meta and meta.get("ico")) else est.get("ico", "M"))
     estado = (meta["estado"] if (meta and meta.get("estado")) else est["estado"]).upper()
 
     estados_probar = []
-    # Para monitoreo de los últimos 15 días en estaciones convencionales, priorizar REAL antes que DIFERIDO
-    # (algunas tablas DIFERIDO recientes traen Tmáx como S/D mientras REAL sí reporta Tmáx y Tmín completos)
-    if estado in ("REAL", "DIFERIDO"):
+    if t_e == "H":
+        # En estaciones hidrológicas respetar el estado oficial (REAL / DIFERIDO / AUTOMATICA)
+        estados_probar = [estado]
+    elif estado in ("REAL", "DIFERIDO"):
         estados_probar = ["REAL", "DIFERIDO"]
     else:
         estados_probar = [estado]
@@ -504,7 +506,292 @@ def consultar_hr_convencional_mes(est, meta, cod_old, periodo_ym):
     return {}
 
 
-def obtener_datos_senamhi_puro(est):
+def parsear_hidro_tabla(raw, estado_url):
+    """Parsea tablas hidrológicas convencionales (06H/10H/14H/18H/PROMEDIO) o automáticas (HORA/NIVEL/PRECIP)."""
+    n_rows, n_cols = raw.shape
+    start_row = None
+    idx_fecha = 0
+    for r in range(min(10, n_rows)):
+        for c in range(min(2, n_cols)):
+            if parsear_fecha_senamhi(raw.iloc[r, c]) is not None:
+                start_row = r
+                idx_fecha = c
+                break
+        if start_row is not None:
+            break
+    if start_row is None:
+        return []
+
+    header_texts = [""] * n_cols
+    h_start = max(0, start_row - 2)
+    for r in range(h_start, start_row):
+        for c in range(n_cols):
+            val = normalizar_texto(raw.iloc[r, c])
+            if val and val != "NAN":
+                header_texts[c] = f"{header_texts[c]} {val}".strip()
+
+    idx_hora = next((c for c, h in enumerate(header_texts) if "HORA" in h), None)
+    es_auto = (estado_url == "AUTOMATICA") or (idx_hora is not None)
+
+    regs = []
+    if es_auto:
+        idx_niv = next((c for c, h in enumerate(header_texts) if "NIVEL" in h), None)
+        idx_prec = next((c for c, h in enumerate(header_texts) if "PRECIP" in h or "LLUVIA" in h), None)
+        if idx_niv is None and idx_prec is None:
+            return []
+        for r in range(start_row, n_rows):
+            dt_f = parsear_fecha_senamhi(raw.iloc[r, idx_fecha])
+            if not dt_f:
+                continue
+            hora_raw = str(raw.iloc[r, idx_hora]).strip() if idx_hora is not None else "00:00"
+            m_h = re.search(r"(\d{1,2}):(\d{2})", hora_raw)
+            hh, mm = (int(m_h.group(1)), int(m_h.group(2))) if m_h else (0, 0)
+            dt_full = dt_f.replace(hour=min(23, hh), minute=min(59, mm))
+            niv = a_float(raw.iloc[r, idx_niv]) if idx_niv is not None else None
+            prec = a_float(raw.iloc[r, idx_prec]) if idx_prec is not None else None
+            if niv is None and prec is None:
+                continue
+            regs.append({
+                "dt": dt_full,
+                "fecha": dt_f.date(),
+                "nivel": niv,
+                "precip": prec,
+            })
+        return regs
+
+    idx_06 = next((c for c, h in enumerate(header_texts) if "06H" in h or "06" in h), None)
+    idx_10 = next((c for c, h in enumerate(header_texts) if "10H" in h or "10" in h), None)
+    idx_14 = next((c for c, h in enumerate(header_texts) if "14H" in h or "14" in h), None)
+    idx_18 = next((c for c, h in enumerate(header_texts) if "18H" in h or "18" in h), None)
+    idx_prom = next((c for c, h in enumerate(header_texts) if "PROMEDIO" in h or "NIVEL" in h and c not in (idx_06, idx_10, idx_14, idx_18)), None)
+    if all(x is None for x in (idx_06, idx_10, idx_14, idx_18, idx_prom)):
+        return []
+
+    for r in range(start_row, n_rows):
+        dt_f = parsear_fecha_senamhi(raw.iloc[r, idx_fecha])
+        if not dt_f:
+            continue
+        n06 = a_float(raw.iloc[r, idx_06]) if idx_06 is not None else None
+        n10 = a_float(raw.iloc[r, idx_10]) if idx_10 is not None else None
+        n14 = a_float(raw.iloc[r, idx_14]) if idx_14 is not None else None
+        n18 = a_float(raw.iloc[r, idx_18]) if idx_18 is not None else None
+        nprom = a_float(raw.iloc[r, idx_prom]) if idx_prom is not None else None
+        if nprom is None:
+            vals = [v for v in (n06, n10, n14, n18) if v is not None]
+            if vals:
+                nprom = round(sum(vals) / len(vals), 2)
+        if all(v is None for v in (n06, n10, n14, n18, nprom)):
+            continue
+        regs.append({
+            "fecha": dt_f.date(),
+            "nivel_06h": n06,
+            "nivel_10h": n10,
+            "nivel_14h": n14,
+            "nivel_18h": n18,
+            "nivel_prom": nprom,
+        })
+    return regs
+
+
+def listar_periodos_rango(f_ini, f_fin, max_meses=6):
+    """Devuelve lista de YYYYMM ordenados de más reciente a más antiguo cubriendo [f_ini, f_fin]."""
+    periodos = []
+    cur = f_fin.replace(day=1)
+    lim = f_ini.replace(day=1)
+    while cur >= lim and len(periodos) < max_meses:
+        periodos.append(cur.strftime("%Y%m"))
+        cur = (cur - timedelta(days=1)).replace(day=1)
+    return periodos
+
+
+def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=None, f_fin_ovr=None):
+    """Obtiene datos oficiales de estaciones hidrológicas (convencionales y automáticas)."""
+    tiene_rango = bool(f_ini_ovr and f_fin_ovr)
+    if tiene_rango:
+        periodos = listar_periodos_rango(f_ini_ovr, f_fin_ovr, max_meses=6)
+    else:
+        periodos = []
+        cur = hoy.replace(day=1)
+        for _ in range(3):
+            p = cur.strftime("%Y%m")
+            if p not in periodos:
+                periodos.append(p)
+            cur = (cur - timedelta(days=1)).replace(day=1)
+
+    registros = []
+    estado_efectivo = estado_cat
+
+    for p in periodos:
+        candidatas, cod_old_c = construir_urls_candidatas(est, meta, p)
+        if cod_old_c and not cod_old:
+            cod_old = cod_old_c
+        for url, est_url in candidatas:
+            try:
+                resp = requests.get(url, headers=SENAMHI_MAPA_HEADERS, timeout=10, verify=False)
+                resp.raise_for_status()
+                if "<table" not in resp.text.lower():
+                    continue
+                df = html_a_dataframe(resp.text)
+                if df is None or df.empty:
+                    continue
+                regs = parsear_hidro_tabla(df, est_url)
+                if regs:
+                    registros.extend(regs)
+                    estado_efectivo = est_url
+                    break
+            except Exception:
+                continue
+        if not tiene_rango and registros and len(registros) >= 10:
+            break
+
+    registros_raw_hidro = list(registros)
+    if tiene_rango and registros:
+        registros = [r for r in registros if f_ini_ovr <= r["fecha"] <= f_fin_ovr]
+
+    if not registros:
+        return {
+            "disponible": False,
+            "es_hidrologica": True,
+            "fuente": f"SENAMHI Hidrológica ({est['cate']})",
+            "ultima_actualizacion": "Sin registros en SENAMHI",
+            "rango_fechas": "Sin datos publicados en SENAMHI",
+            "es_historico_diferido": False,
+            "mensaje": "Esta estación hidrológica no registra datos publicados recientes en SENAMHI.",
+            "actual": {
+                "nivel_rio": None, "nivel_prom": None, "nivel_max": None, "nivel_min": None,
+                "nivel_06h": None, "nivel_10h": None, "nivel_14h": None, "nivel_18h": None,
+                "precip": None,
+            },
+            "serie": {"fechas": [], "nivel_prom": [], "nivel_06h": [], "nivel_10h": [], "nivel_14h": [], "nivel_18h": [], "precip": []},
+        }, cod_old
+
+    if estado_efectivo == "AUTOMATICA":
+        df_reg = pd.DataFrame(registros).drop_duplicates(subset=["dt"], keep="last").sort_values("dt")
+        fechas_l, nprom_l, nmax_l, nmin_l, prec_l = [], [], [], [], []
+        for f_dia, grp in df_reg.groupby("fecha"):
+            nivs = grp["nivel"].dropna()
+            precs = grp["precip"].dropna()
+            if nivs.empty and precs.empty:
+                continue
+            fechas_l.append(f_dia.strftime("%Y-%m-%d"))
+            nprom_l.append(round(float(nivs.mean()), 2) if not nivs.empty else None)
+            nmax_l.append(round(float(nivs.max()), 2) if not nivs.empty else None)
+            nmin_l.append(round(float(nivs.min()), 2) if not nivs.empty else None)
+            prec_l.append(round(float(precs.sum()), 1) if not precs.empty else None)
+
+        ultimo = df_reg.iloc[-1]
+        if tiene_rango:
+            df_h = df_reg
+        else:
+            limite_48h = ultimo["dt"] - timedelta(hours=48)
+            df_h = df_reg[df_reg["dt"] >= limite_48h]
+        h_labels = [r["dt"].strftime("%d/%m %H:%M") for _, r in df_h.iterrows()]
+        h_nivel = [None if pd.isna(r["nivel"]) else round(float(r["nivel"]), 2) for _, r in df_h.iterrows()]
+        h_prec = [None if pd.isna(r["precip"]) else round(float(r["precip"]), 2) for _, r in df_h.iterrows()]
+
+        # Últimas 48 horas reales (independientes del rango seleccionado)
+        if tiene_rango:
+            mes_act = hoy.strftime("%Y%m")
+            if mes_act not in periodos:
+                cands_act, _ = construir_urls_candidatas(est, meta, mes_act)
+                for url_a, est_a in cands_act:
+                    try:
+                        ra = requests.get(url_a, headers=SENAMHI_MAPA_HEADERS, timeout=8, verify=False)
+                        ra.raise_for_status()
+                        if "<table" not in ra.text.lower():
+                            continue
+                        dfa = html_a_dataframe(ra.text)
+                        if dfa is not None and not dfa.empty:
+                            regs_a = parsear_hidro_tabla(dfa, est_a)
+                            if regs_a:
+                                registros_raw_hidro.extend(regs_a)
+                                break
+                    except Exception:
+                        continue
+            df_all_h = pd.DataFrame(registros_raw_hidro).drop_duplicates(subset=["dt"], keep="last").sort_values("dt")
+            lim_48_real = df_all_h.iloc[-1]["dt"] - timedelta(hours=48)
+            df_48_real = df_all_h[df_all_h["dt"] >= lim_48_real]
+            serie_48h_hidro = {
+                "etiquetas": [r["dt"].strftime("%d/%m %H:%M") for _, r in df_48_real.iterrows()],
+                "nivel_rio": [None if pd.isna(r["nivel"]) else round(float(r["nivel"]), 2) for _, r in df_48_real.iterrows()],
+                "precip": [None if pd.isna(r["precip"]) else round(float(r["precip"]), 2) for _, r in df_48_real.iterrows()],
+            }
+        else:
+            serie_48h_hidro = {"etiquetas": h_labels, "nivel_rio": h_nivel, "precip": h_prec}
+
+        ult_niv = float(ultimo["nivel"]) if pd.notna(ultimo["nivel"]) else None
+        ult_f = ultimo["fecha"]
+        hoy_grp = df_reg[df_reg["fecha"] == ult_f]
+        prec_hoy = hoy_grp["precip"].dropna()
+
+        return {
+            "disponible": True,
+            "es_hidrologica": True,
+            "es_hidro_auto": True,
+            "fuente": f"SENAMHI Hidrológica ({est['cate']} Automática)",
+            "ultima_actualizacion": ultimo["dt"].strftime("%d/%m/%Y %H:%M"),
+            "rango_fechas": (fechas_l[0] if len(fechas_l) == 1 else f"{fechas_l[0]} al {fechas_l[-1]}") if fechas_l else "--",
+            "es_historico_diferido": bool((hoy - ult_f).days > 3),
+            "actual": {
+                "nivel_rio": ult_niv,
+                "nivel_prom": nprom_l[-1] if nprom_l else ult_niv,
+                "nivel_max": nmax_l[-1] if nmax_l else ult_niv,
+                "nivel_min": nmin_l[-1] if nmin_l else ult_niv,
+                "precip": round(float(prec_hoy.sum()), 1) if not prec_hoy.empty else None,
+            },
+            "serie": {
+                "fechas": fechas_l if tiene_rango else fechas_l[-20:],
+                "nivel_prom": nprom_l if tiene_rango else nprom_l[-20:],
+                "nivel_max": nmax_l if tiene_rango else nmax_l[-20:],
+                "nivel_min": nmin_l if tiene_rango else nmin_l[-20:],
+                "precip": prec_l if tiene_rango else prec_l[-20:],
+            },
+            "serie_horaria": {
+                "etiquetas": h_labels,
+                "nivel_rio": h_nivel,
+                "precip": h_prec,
+            },
+            "serie_48h": serie_48h_hidro,
+        }, cod_old
+
+    df_reg = pd.DataFrame(registros).drop_duplicates(subset=["fecha"], keep="last").sort_values("fecha")
+    fechas_l = [r["fecha"].strftime("%Y-%m-%d") for _, r in df_reg.iterrows()]
+    n06_l = [None if pd.isna(r["nivel_06h"]) else round(float(r["nivel_06h"]), 2) for _, r in df_reg.iterrows()]
+    n10_l = [None if pd.isna(r["nivel_10h"]) else round(float(r["nivel_10h"]), 2) for _, r in df_reg.iterrows()]
+    n14_l = [None if pd.isna(r["nivel_14h"]) else round(float(r["nivel_14h"]), 2) for _, r in df_reg.iterrows()]
+    n18_l = [None if pd.isna(r["nivel_18h"]) else round(float(r["nivel_18h"]), 2) for _, r in df_reg.iterrows()]
+    nprom_l = [None if pd.isna(r["nivel_prom"]) else round(float(r["nivel_prom"]), 2) for _, r in df_reg.iterrows()]
+    ultimo = df_reg.iloc[-1]
+
+    return {
+        "disponible": bool(fechas_l),
+        "es_hidrologica": True,
+        "es_hidro_auto": False,
+        "fuente": f"SENAMHI Hidrológica ({est['cate']} {estado_efectivo.title()})",
+        "ultima_actualizacion": ultimo["fecha"].strftime("%d/%m/%Y"),
+        "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
+        "es_historico_diferido": bool((hoy - ultimo["fecha"]).days > 3),
+        "actual": {
+            "nivel_rio": n18_l[-1] or n14_l[-1] or n10_l[-1] or n06_l[-1] or nprom_l[-1],
+            "nivel_prom": nprom_l[-1],
+            "nivel_06h": n06_l[-1],
+            "nivel_10h": n10_l[-1],
+            "nivel_14h": n14_l[-1],
+            "nivel_18h": n18_l[-1],
+            "precip": None,
+        },
+        "serie": {
+            "fechas": fechas_l if tiene_rango else fechas_l[-20:],
+            "nivel_prom": nprom_l if tiene_rango else nprom_l[-20:],
+            "nivel_06h": n06_l if tiene_rango else n06_l[-20:],
+            "nivel_10h": n10_l if tiene_rango else n10_l[-20:],
+            "nivel_14h": n14_l if tiene_rango else n14_l[-20:],
+            "nivel_18h": n18_l if tiene_rango else n18_l[-20:],
+        },
+    }, cod_old
+
+
+def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
     """
     Obtiene los datos 100 % puros de SENAMHI tal cual figuran en el portal oficial,
     exactamente hasta el último día en que la estación registra información (sin rellenar con Open-Meteo).
@@ -515,13 +802,17 @@ def obtener_datos_senamhi_puro(est):
     cod_old = (meta["cod_old"] if meta else "").upper()
     estado_cat = (meta["estado"] if meta else est["estado"]).upper()
 
+    if est.get("ico", "M").upper() == "H" or est.get("tipo") == "Hidrológica":
+        return obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=f_ini_ovr, f_fin_ovr=f_fin_ovr)
+
+    tiene_rango = bool(f_ini_ovr and f_fin_ovr)
     ms = obtener_grafico_oficial_senamhi_ms(est)
     if ms and ms.get("cod_rep") and not cod_old:
         if ms["cod_rep"] != est["cod"].upper():
             cod_old = ms["cod_rep"]
 
-    # CASO A: Estación Convencional con serie diaria oficial en map_red_graf.php
-    if ms and not ms.get("vacio") and ms.get("es_diario"):
+    # CASO A: Estación Convencional con serie diaria oficial en map_red_graf.php (solo sin rango personalizado)
+    if not tiene_rango and ms and not ms.get("vacio") and ms.get("es_diario"):
         cats = ms["categorias"]
         n = len(cats)
         s_map = ms["series"]
@@ -588,16 +879,16 @@ def obtener_datos_senamhi_puro(est):
             }, cod_old
 
     # CASO B: Estación Automática (o respaldo export.php convencional)
-    fecha_inicio = hoy - timedelta(days=14)
-    periodos = []
-    p_ini = fecha_inicio.strftime("%Y%m")
-    p_act = hoy.strftime("%Y%m")
-    if p_ini != p_act:
-        periodos.append(p_ini)
-    periodos.append(p_act)
+    fecha_inicio = f_ini_ovr if tiene_rango else (hoy - timedelta(days=14))
+    fecha_limite = f_fin_ovr if tiene_rango else hoy
+    periodos = listar_periodos_rango(fecha_inicio, fecha_limite, max_meses=6)
+    periodos.reverse()
 
     registros_totales = []
+    registros_recientes = []
     estado_efectivo = estado_cat
+    mes_actual_str = hoy.strftime("%Y%m")
+    mes_rec_ini = (hoy - timedelta(days=3)).strftime("%Y%m")
 
     for p in periodos:
         candidatas, cod_old_c = construir_urls_candidatas(est, meta, p)
@@ -616,7 +907,11 @@ def obtener_datos_senamhi_puro(est):
                 df = html_a_dataframe(resp.text)
                 if df is None or df.empty:
                     continue
-                regs = parsear_registros_tabla(df, est_url, fecha_inicio, hoy)
+                if est_url == "AUTOMATICA" and tiene_rango and p in (mes_actual_str, mes_rec_ini):
+                    regs_rec = parsear_registros_tabla(df, est_url, hoy - timedelta(days=4), hoy)
+                    if regs_rec:
+                        registros_recientes.extend(regs_rec)
+                regs = parsear_registros_tabla(df, est_url, fecha_inicio, fecha_limite)
                 if not regs:
                     continue
 
@@ -663,7 +958,7 @@ def obtener_datos_senamhi_puro(est):
             p_val = prec_ms[idx] if idx < len(prec_ms) else None
             if t_val is None and p_val is None:
                 continue
-            registros_totales.append({
+            pt_ms = {
                 "dt": dt_pt,
                 "fecha": dt_pt.date(),
                 "temp": t_val,
@@ -671,7 +966,12 @@ def obtener_datos_senamhi_puro(est):
                 "hr": None,
                 "viento_dir": None,
                 "viento_vel": None,
-            })
+            }
+            if tiene_rango and (hoy - timedelta(days=4)) <= dt_pt.date() <= hoy:
+                registros_recientes.append(pt_ms)
+            if dt_pt.date() < fecha_inicio or dt_pt.date() > fecha_limite:
+                continue
+            registros_totales.append(pt_ms)
             estado_efectivo = "AUTOMATICA"
 
     if not registros_totales:
@@ -732,40 +1032,78 @@ def obtener_datos_senamhi_puro(est):
         vel_act = float(vels_u.iloc[-1]) if not vels_u.empty else None
         dir_act = float(dirs_u.iloc[-1]) if not dirs_u.empty else None
 
-        # Serie horaria de las últimas 48 horas disponibles
-        limite_48h = ultimo["dt"] - timedelta(hours=48)
-        df_48h = df_reg[df_reg["dt"] >= limite_48h]
-        h_labels, h_temp, h_hr, h_prec, h_vel, h_dir = [], [], [], [], [], []
-        for _, rh in df_48h.iterrows():
-            tv = None if pd.isna(rh["temp"]) else round(float(rh["temp"]), 1)
-            hv = None if pd.isna(rh["hr"]) else round(float(rh["hr"]), 1)
-            pv = None if pd.isna(rh["precip"]) else round(float(rh["precip"]), 2)
-            vv = None if pd.isna(rh["viento_vel"]) else round(float(rh["viento_vel"]), 1)
-            vd = None if pd.isna(rh["viento_dir"]) else round(float(rh["viento_dir"]), 1)
-            if tv is None and hv is None and pv is None and vv is None and vd is None:
-                continue
-            h_labels.append(rh["dt"].strftime("%d/%m %H:%M"))
-            h_temp.append(tv)
-            h_hr.append(hv)
-            h_prec.append(pv)
-            h_vel.append(vv)
-            h_dir.append(vd)
+        def _df_a_serie_horaria(df_sub):
+            hl, ht, hh, hp, hv, hd = [], [], [], [], [], []
+            for _, rh in df_sub.iterrows():
+                tv = None if pd.isna(rh["temp"]) else round(float(rh["temp"]), 1)
+                hvv = None if pd.isna(rh["hr"]) else round(float(rh["hr"]), 1)
+                pv = None if pd.isna(rh["precip"]) else round(float(rh["precip"]), 2)
+                vv = None if pd.isna(rh["viento_vel"]) else round(float(rh["viento_vel"]), 1)
+                vd = None if pd.isna(rh["viento_dir"]) else round(float(rh["viento_dir"]), 1)
+                if tv is None and hvv is None and pv is None and vv is None and vd is None:
+                    continue
+                hl.append(rh["dt"].strftime("%d/%m %H:%M"))
+                ht.append(tv)
+                hh.append(hvv)
+                hp.append(pv)
+                hv.append(vv)
+                hd.append(vd)
+            return {
+                "etiquetas": hl,
+                "temp": ht,
+                "hr": hh,
+                "precip": hp,
+                "viento_vel": hv,
+                "viento_dir": hd,
+            } if hl else None
 
-        serie_horaria = {
-            "etiquetas": h_labels,
-            "temp": h_temp,
-            "hr": h_hr,
-            "precip": h_prec,
-            "viento_vel": h_vel,
-            "viento_dir": h_dir,
-        } if h_labels else None
+        # Serie horaria del rango seleccionado (o últimas 48h por defecto)
+        if tiene_rango:
+            df_h = df_reg
+        else:
+            limite_48h = ultimo["dt"] - timedelta(hours=48)
+            df_h = df_reg[df_reg["dt"] >= limite_48h]
+        serie_horaria = _df_a_serie_horaria(df_h)
+
+        # Serie de las últimas 48 horas reales (siempre actualizada, independiente del rango de fechas)
+        if tiene_rango:
+            if not registros_recientes:
+                for p_rec in dict.fromkeys([mes_actual_str, mes_rec_ini]):
+                    cands_r, _ = construir_urls_candidatas(est, meta, p_rec)
+                    for url_r, est_r in cands_r:
+                        if est_r != "AUTOMATICA":
+                            continue
+                        try:
+                            rr = requests.get(url_r, headers=SENAMHI_MAPA_HEADERS, timeout=8, verify=False)
+                            rr.raise_for_status()
+                            if "<table" not in rr.text.lower():
+                                continue
+                            dfr = html_a_dataframe(rr.text)
+                            if dfr is not None and not dfr.empty:
+                                r_rec = parsear_registros_tabla(dfr, "AUTOMATICA", hoy - timedelta(days=4), hoy)
+                                if r_rec:
+                                    registros_recientes.extend(r_rec)
+                                    break
+                        except Exception:
+                            continue
+            if registros_recientes:
+                df_rec = pd.DataFrame(registros_recientes).sort_values("dt").groupby("dt", as_index=False).agg({
+                    "fecha": "last", "temp": "last", "precip": "last",
+                    "hr": "last", "viento_dir": "last", "viento_vel": "last",
+                }).sort_values("dt")
+                lim_48_real = df_rec.iloc[-1]["dt"] - timedelta(hours=48)
+                serie_48h = _df_a_serie_horaria(df_rec[df_rec["dt"] >= lim_48_real])
+            else:
+                serie_48h = serie_horaria
+        else:
+            serie_48h = serie_horaria
 
         print(f"[SENAMHI Oficial] {est['nombre']} ({est['cod']}): OK Automática ({len(fechas_l)} días hasta {ult_fecha})")
         return {
             "disponible": bool(fechas_l),
             "fuente": f"SENAMHI ({est['cate']} Automática)",
             "ultima_actualizacion": ultimo["dt"].strftime("%d/%m/%Y %H:%M"),
-            "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
+            "rango_fechas": (fechas_l[0] if len(fechas_l) == 1 else f"{fechas_l[0]} al {fechas_l[-1]}") if fechas_l else "--",
             "es_historico_diferido": bool((hoy - ult_fecha).days > 3),
             "actual": {
                 "temp": temp_act,
@@ -785,6 +1123,7 @@ def obtener_datos_senamhi_puro(est):
                 "precip": prec_l,
             },
             "serie_horaria": serie_horaria,
+            "serie_48h": serie_48h,
         }, cod_old
 
     # Respaldo convencional puro desde export.php
@@ -840,19 +1179,36 @@ def obtener_datos_senamhi_puro(est):
 # ==========================================================
 # OPCIÓN SECUNDARIA INDEPENDIENTE: OPEN-METEO
 # ==========================================================
-def obtener_open_meteo_completo(lat, lon):
-    url = "https://api.open-meteo.com/v1/forecast"
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,surface_pressure",
-        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
-        "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
-        "past_days": 14,
-        "forecast_days": 1,
-        "timezone": "America/Lima",
-        "wind_speed_unit": "ms",
-    }
+def obtener_open_meteo_completo(lat, lon, f_ini_ovr=None, f_fin_ovr=None):
+    hoy_pe = ahora_peru().date()
+    usar_archivo = bool(f_ini_ovr and f_fin_ovr and f_ini_ovr < (hoy_pe - timedelta(days=14)))
+    if f_ini_ovr and f_fin_ovr:
+        url = "https://archive-api.open-meteo.com/v1/archive" if usar_archivo else "https://api.open-meteo.com/v1/forecast"
+        params = {
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+            "start_date": f_ini_ovr.strftime("%Y-%m-%d"),
+            "end_date": min(f_fin_ovr, hoy_pe).strftime("%Y-%m-%d"),
+            "timezone": "America/Lima",
+            "wind_speed_unit": "ms",
+        }
+        if not usar_archivo:
+            params["current"] = "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,surface_pressure"
+    else:
+        url = "https://api.open-meteo.com/v1/forecast"
+        params = {
+            "latitude": lat,
+            "longitude": lon,
+            "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,surface_pressure",
+            "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+            "past_days": 14,
+            "forecast_days": 1,
+            "timezone": "America/Lima",
+            "wind_speed_unit": "ms",
+        }
     try:
         resp = requests.get(url, params=params, timeout=7)
         resp.raise_for_status()
@@ -898,7 +1254,8 @@ def obtener_open_meteo_completo(lat, lon):
                 a_float(vv),
                 a_float(vd),
             ))
-        h_rows = h_rows[-48:]
+        if not (f_ini_ovr and f_fin_ovr):
+            h_rows = h_rows[-48:]
         serie_horaria = {
             "etiquetas": [r[0] for r in h_rows],
             "temp": [r[1] for r in h_rows],
@@ -908,12 +1265,62 @@ def obtener_open_meteo_completo(lat, lon):
             "viento_dir": [r[5] for r in h_rows],
         } if h_rows else None
 
+        # Últimas 48 horas reales de Open-Meteo (independientes del rango seleccionado)
+        serie_48h = serie_horaria
+        if f_ini_ovr and f_fin_ovr and (f_fin_ovr < hoy_pe or len(h_rows) < 48):
+            try:
+                r48 = requests.get(
+                    "https://api.open-meteo.com/v1/forecast",
+                    params={
+                        "latitude": lat,
+                        "longitude": lon,
+                        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m",
+                        "past_days": 2,
+                        "forecast_days": 1,
+                        "timezone": "America/Lima",
+                        "wind_speed_unit": "ms",
+                    },
+                    timeout=6,
+                )
+                r48.raise_for_status()
+                h48 = r48.json().get("hourly", {})
+                rows48 = []
+                for t_s, tv, hv, pv, vv, vd in zip(
+                    h48.get("time", []), h48.get("temperature_2m", []),
+                    h48.get("relative_humidity_2m", []), h48.get("precipitation", []),
+                    h48.get("wind_speed_10m", []), h48.get("wind_direction_10m", []),
+                ):
+                    try:
+                        dt_h = datetime.strptime(str(t_s)[:16], "%Y-%m-%dT%H:%M")
+                    except ValueError:
+                        continue
+                    if dt_h > ahora_pe:
+                        continue
+                    rows48.append((
+                        dt_h.strftime("%d/%m %H:%M"),
+                        a_float(tv), a_float(hv),
+                        a_float(pv) if a_float(pv) is not None else 0.0,
+                        a_float(vv), a_float(vd),
+                    ))
+                rows48 = rows48[-48:]
+                if rows48:
+                    serie_48h = {
+                        "etiquetas": [r[0] for r in rows48],
+                        "temp": [r[1] for r in rows48],
+                        "hr": [r[2] for r in rows48],
+                        "precip": [r[3] for r in rows48],
+                        "viento_vel": [r[4] for r in rows48],
+                        "viento_dir": [r[5] for r in rows48],
+                    }
+            except Exception:
+                pass
+
         v_dir = a_float(curr.get("wind_direction_10m"))
         return {
             "disponible": bool(fechas_l),
             "fuente": "Open-Meteo (Modelo Meteorológico en Coordenadas)",
             "ultima_actualizacion": ahora_pe.strftime("%d/%m/%Y %H:%M"),
-            "rango_fechas": f"{fechas_l[0]} al {fechas_l[-1]}" if fechas_l else "--",
+            "rango_fechas": (fechas_l[0] if len(fechas_l) == 1 else f"{fechas_l[0]} al {fechas_l[-1]}") if fechas_l else "--",
             "es_historico_diferido": False,
             "actual": {
                 "temp": a_float(curr.get("temperature_2m")),
@@ -933,6 +1340,7 @@ def obtener_open_meteo_completo(lat, lon):
                 "precip": prec_l,
             },
             "serie_horaria": serie_horaria,
+            "serie_48h": serie_48h,
         }
     except Exception as e:
         print(f"[Open-Meteo] Error ({lat}, {lon}): {e}")
@@ -963,26 +1371,31 @@ def buscar_estacion_por_identificador(identificador):
     return est
 
 
-def obtener_detalle_estacion(est, forzar=False):
-    clave = est["cod"]
+def obtener_detalle_estacion(est, forzar=False, fecha_inicio_str=None, fecha_fin_str=None):
+    f_ini_ovr = None
+    f_fin_ovr = None
+    if fecha_inicio_str and fecha_fin_str:
+        try:
+            f_ini_ovr = datetime.strptime(fecha_inicio_str.strip()[:10], "%Y-%m-%d").date()
+            f_fin_ovr = datetime.strptime(fecha_fin_str.strip()[:10], "%Y-%m-%d").date()
+            if f_ini_ovr > f_fin_ovr:
+                f_ini_ovr, f_fin_ovr = f_fin_ovr, f_ini_ovr
+        except ValueError:
+            f_ini_ovr, f_fin_ovr = None, None
+
+    clave = (est["cod"], str(f_ini_ovr or ""), str(f_fin_ovr or ""))
     ahora = time.time()
     if not forzar and clave in cache_estaciones and (ahora - cache_estaciones[clave]["timestamp"] < ESTACION_TTL):
         return cache_estaciones[clave]["data"], 200
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        fut_sen = pool.submit(obtener_datos_senamhi_puro, est)
-        fut_om = pool.submit(obtener_open_meteo_completo, est["lat"], est["lon"])
-        (vista_senamhi, cod_old) = fut_sen.result()
-        vista_open_meteo = fut_om.result()
-
-    if not vista_senamhi["disponible"] and not vista_open_meteo["disponible"]:
-        return {"error": "No se pudieron obtener datos para esta estación"}, 502
+    vista_senamhi, cod_old = obtener_datos_senamhi_puro(est, f_ini_ovr, f_fin_ovr)
 
     payload = {
         "cod": est["cod"],
         "cod_old": cod_old,
         "nombre": est["nombre"],
         "tipo": est["tipo"],
+        "ico": est.get("ico", "M"),
         "cate": est["cate"],
         "estado": est["estado"],
         "lat": est["lat"],
@@ -992,7 +1405,6 @@ def obtener_detalle_estacion(est, forzar=False):
         "actual": vista_senamhi["actual"],
         "serie": vista_senamhi["serie"],
         "senamhi": vista_senamhi,
-        "open_meteo": vista_open_meteo,
     }
     cache_estaciones[clave] = {"timestamp": ahora, "data": payload}
     return payload, 200

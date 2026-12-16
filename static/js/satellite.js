@@ -8,9 +8,13 @@ const satOverlaySvg = document.getElementById('sat-overlay-svg');
 const satLoading = document.getElementById('sat-loading');
 
 let esSenamhiNativo = true;
+let satProductoActual = 'goes19';
+let satProductoLabel = 'GOES 19';
 let satAreaActual = 'Per';
+let satCanalIdActual = '342';
 let satBandaActual = 'C13';
 let satBbox = [-89.0, -19.0, -60.0, 3.0]; // [lonMin, latMin, lonMax, latMax]
+let satBboxDisponible = true;
 let satImgNaturalW = 1581;
 let satImgNaturalH = 1296;
 let satMapYTop = 49;
@@ -188,6 +192,11 @@ function renderizarOverlayRegionesSatelite() {
     if (legReg) legReg.style.display = mostrarLimites ? 'inline-flex' : 'none';
     if (legPuno) legPuno.style.display = mostrarLimites ? 'inline-flex' : 'none';
 
+    if (!satBboxDisponible || !satBbox) {
+        satOverlaySvg.innerHTML = '';
+        return;
+    }
+
     const w = satImgNaturalW;
     const h = satImgNaturalH;
     satOverlaySvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -346,13 +355,23 @@ function renderSatLayout(suave = false) {
 }
 
 function actualizarBotonesSectorVista() {
-    document.getElementById('btn-area-Per').classList.toggle('active', satAreaActual === 'Per' && satVista === 'peru');
-    document.getElementById('btn-area-SPe').classList.toggle('active', satAreaActual === 'SPe' && satVista === 'peru');
-    document.getElementById('btn-view-puno').classList.toggle('active', satVista === 'puno');
+    const btnPuno = document.getElementById('btn-view-puno');
+    const btnBorders = document.getElementById('btn-toggle-borders');
+    if (btnPuno) {
+        btnPuno.disabled = !satBboxDisponible;
+        btnPuno.classList.toggle('active', satBboxDisponible && satVista === 'puno');
+        btnPuno.title = satBboxDisponible
+            ? 'Enfocar directamente la Región Puno'
+            : 'Zoom Puno disponible en sectores Per / SPe / CPe / NPe';
+    }
+    if (btnBorders) {
+        btnBorders.disabled = !satBboxDisponible;
+        btnBorders.classList.toggle('active', satBboxDisponible && mostrarLimites);
+    }
 }
 
 function irAVista(vista, conAnimacion = true) {
-    satVista = vista;
+    satVista = (vista === 'puno' && !satBboxDisponible) ? 'peru' : vista;
     actualizarBotonesSectorVista();
 
     actualizarBaseSize();
@@ -367,49 +386,143 @@ function irAVista(vista, conAnimacion = true) {
     renderSatLayout(conAnimacion);
 }
 
-async function cambiarSectorYVista(nuevaArea, vistaDestino = 'peru') {
-    if (nuevaArea !== satAreaActual) {
-        satAreaActual = nuevaArea;
-        satVista = vistaDestino;
-        actualizarBotonesSectorVista();
-        await cargarCatalogoBandas(satAreaActual, satBandaActual);
-        await cargarSatelite(false);
-    } else {
-        irAVista(vistaDestino, true);
+async function cambiarProductoSatelite(nuevoProducto) {
+    if (!nuevoProducto) return;
+    satProductoActual = nuevoProducto;
+    const selProd = document.getElementById('sat-product-select');
+    if (selProd && selProd.selectedOptions.length) {
+        satProductoLabel = selProd.selectedOptions[0].textContent;
     }
-}
-
-async function cambiarBandaSatelite(nuevaBanda) {
-    if (!nuevaBanda) return;
-    satBandaActual = nuevaBanda;
+    satVista = 'peru';
+    await cargarCatalogoAreas(satProductoActual, satAreaActual);
+    await cargarCatalogoBandas(satProductoActual, satAreaActual, satBandaActual);
     await cargarSatelite(false);
 }
 
-async function cargarCatalogoBandas(area = 'Per', bandaPreferida = 'C13') {
+async function cambiarAreaSatelite(nuevaArea) {
+    if (!nuevaArea) return;
+    satAreaActual = nuevaArea;
+    satVista = 'peru';
+    await cargarCatalogoBandas(satProductoActual, satAreaActual, satBandaActual);
+    await cargarSatelite(false);
+}
+
+async function cambiarCanalSatelite(nuevoId) {
+    if (!nuevoId) return;
+    satCanalIdActual = String(nuevoId);
+    const sel = document.getElementById('sat-band-select');
+    if (sel && sel.selectedOptions.length) {
+        satBandaActual = sel.selectedOptions[0].dataset.code || satCanalIdActual;
+    }
+    await cargarSatelite(false);
+}
+
+async function cargarCatalogoProductos(productoPreferido = 'goes19') {
     try {
-        const res = await fetch(`/api/satelite/bandas?area=${encodeURIComponent(area)}`);
+        const res = await fetch('/api/satelite/productos');
+        const data = await res.json();
+        const sel = document.getElementById('sat-product-select');
+        const prods = data.productos || [];
+        if (!prods.length) return;
+        sel.innerHTML = '';
+        let existe = false;
+        for (const p of prods) {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.label;
+            if (p.id === productoPreferido) existe = true;
+            sel.appendChild(opt);
+        }
+        satProductoActual = existe ? productoPreferido : prods[0].id;
+        sel.value = satProductoActual;
+        if (sel.selectedOptions.length) {
+            satProductoLabel = sel.selectedOptions[0].textContent;
+        }
+    } catch (err) {
+        console.error('Error cargando satélites:', err);
+    }
+}
+
+async function cargarCatalogoAreas(product = 'goes19', areaPreferida = 'Per') {
+    try {
+        const res = await fetch(`/api/satelite/areas?product=${encodeURIComponent(product)}`);
+        const data = await res.json();
+        const sel = document.getElementById('sat-area-select');
+        const areas = data.areas || [];
+        if (!areas.length) return;
+        sel.innerHTML = '';
+        let elegida = null;
+        for (const a of areas) {
+            const opt = document.createElement('option');
+            opt.value = a.id;
+            opt.textContent = a.label;
+            if (a.id === areaPreferida) elegida = a.id;
+            else if (!elegida && a.id.toLowerCase() === areaPreferida.toLowerCase()) elegida = a.id;
+            sel.appendChild(opt);
+        }
+        if (!elegida) {
+            const peruOpt = areas.find(a => a.id.toLowerCase() === 'per' || a.id.toLowerCase() === 'peru');
+            elegida = peruOpt ? peruOpt.id : areas[0].id;
+        }
+        satAreaActual = elegida;
+        sel.value = satAreaActual;
+    } catch (err) {
+        console.error('Error cargando áreas de satélite:', err);
+    }
+}
+
+async function cargarCatalogoBandas(product = 'goes19', area = 'Per', codigoPreferido = 'C13') {
+    try {
+        const res = await fetch(
+            `/api/satelite/bandas?product=${encodeURIComponent(product)}&area=${encodeURIComponent(area)}`
+        );
         const data = await res.json();
         const sel = document.getElementById('sat-band-select');
         sel.innerHTML = '';
 
-        let existePreferida = false;
+        let idElegido = null;
+        let codigoElegido = null;
+        let primerId = null;
+        let primerCodigo = null;
+
         for (const grp of (data.grupos || [])) {
             const optGrp = document.createElement('optgroup');
             optGrp.label = grp.group;
             for (const it of (grp.items || [])) {
                 const opt = document.createElement('option');
-                opt.value = it.code;
-                opt.textContent = it.label;
-                if (it.code === bandaPreferida) existePreferida = true;
+                opt.value = String(it.id);
+                opt.dataset.code = it.code || String(it.id);
+                opt.textContent = `${grp.group} · ${it.label}`;
+                if (primerId === null) {
+                    primerId = String(it.id);
+                    primerCodigo = opt.dataset.code;
+                }
+                if (idElegido === null && codigoPreferido && it.code === codigoPreferido) {
+                    idElegido = String(it.id);
+                    codigoElegido = opt.dataset.code;
+                }
                 optGrp.appendChild(opt);
             }
             sel.appendChild(optGrp);
         }
 
-        satBandaActual = existePreferida ? bandaPreferida : 'C13';
-        sel.value = satBandaActual;
+        if (idElegido === null && product === 'goes19') {
+            for (const opt of sel.querySelectorAll('option')) {
+                if (opt.dataset.code === 'C13') {
+                    idElegido = opt.value;
+                    codigoElegido = 'C13';
+                    break;
+                }
+            }
+        }
+
+        satCanalIdActual = idElegido || primerId || '';
+        satBandaActual = codigoElegido || primerCodigo || '';
+        if (satCanalIdActual) {
+            sel.value = satCanalIdActual;
+        }
     } catch (err) {
-        console.error('Error cargando catálogo de bandas:', err);
+        console.error('Error cargando catálogo de canales:', err);
     }
 }
 
@@ -460,7 +573,7 @@ satViewport.addEventListener('wheel', e => {
 
 window.addEventListener('resize', () => irAVista(satVista, false));
 
-function aplicarModoVisualSatelite(nativo, origenTexto, bandaLabel) {
+function aplicarModoVisualSatelite(nativo, origenTexto, bandaLabel, productLabel) {
     esSenamhiNativo = nativo;
     document.getElementById('senamhi-topbar').style.display = nativo ? 'none' : 'flex';
     document.getElementById('senamhi-colorbar-wrap').style.display = nativo ? 'none' : 'block';
@@ -468,12 +581,13 @@ function aplicarModoVisualSatelite(nativo, origenTexto, bandaLabel) {
 
     const badge = document.getElementById('sat-origin-badge');
     badge.textContent = nativo
-        ? (satAreaActual === 'SPe' ? 'SENAMHI Sur HD' : 'SENAMHI')
+        ? `SENAMHI · ${productLabel || satProductoLabel}`
         : 'Respaldo NOAA';
     badge.title = origenTexto || '';
 
     if (bandaLabel) {
-        document.getElementById('sat-panel-heading').textContent = `Satélite GOES-19 — ${bandaLabel}`;
+        document.getElementById('sat-panel-heading').textContent =
+            `Satélite ${productLabel || satProductoLabel} — ${bandaLabel}`;
     }
 }
 
@@ -570,13 +684,15 @@ function saltarFrame(e) {
 
 async function cargarSatelite(forzar = false) {
     const myToken = ++satReqToken;
-    satLoading.innerHTML = `<div class="sat-spinner"></div><span id="sat-loading-text">Cargando secuencia GOES-19 (${satBandaActual}) de SENAMHI...</span>`;
+    satLoading.innerHTML = `<div class="sat-spinner"></div><span id="sat-loading-text">Cargando secuencia ${satProductoLabel} (${satAreaActual}) de SENAMHI...</span>`;
     satLoading.style.display = 'flex';
 
     try {
         const params = new URLSearchParams({
-            banda: satBandaActual,
+            product: satProductoActual,
             area: satAreaActual,
+            id: satCanalIdActual,
+            banda: satBandaActual,
         });
         if (forzar) params.set('refresh', '1');
 
@@ -586,8 +702,18 @@ async function cargarSatelite(forzar = false) {
 
         if (Array.isArray(data.bbox) && data.bbox.length === 4) {
             satBbox = data.bbox;
+            satBboxDisponible = true;
+        } else {
+            satBboxDisponible = false;
+            if (satVista === 'puno') satVista = 'peru';
         }
-        aplicarModoVisualSatelite(Boolean(data.es_senamhi_nativo), data.origen, data.banda_label);
+        actualizarBotonesSectorVista();
+        aplicarModoVisualSatelite(
+            Boolean(data.es_senamhi_nativo),
+            data.origen,
+            data.banda_label,
+            data.product_label
+        );
 
         satFrames = data.frames || [];
         if (!satFrames.length) {
