@@ -14,8 +14,12 @@ let uvLiveChartInst = null;
 let uvProvChartInst = null;
 
 if (typeof Chart !== 'undefined') {
-    Chart.defaults.transitions.resize.animation.duration = 0;
-    Chart.defaults.animation = { duration: 260 };
+    if (Chart.defaults?.transitions?.resize?.animation) {
+        Chart.defaults.transitions.resize.animation.duration = 0;
+    }
+    if (Chart.defaults?.animation && typeof Chart.defaults.animation === 'object') {
+        Chart.defaults.animation.duration = 260;
+    }
 }
 
 function cambiarVistaPrincipal(vista) {

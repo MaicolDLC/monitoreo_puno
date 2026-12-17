@@ -2,24 +2,17 @@
 // REDIMENSIONAMIENTO VERTICAL Y HORIZONTAL DE TODOS LOS PANELES
 // ==========================================================
 (function initPanelResizers() {
-    const STORAGE_KEY = 'puno_panel_layout_v5';
+    // Limpiar tamaños antiguos guardados para que al recargar siempre inicie con el diseño por defecto
+    try {
+        ['puno_panel_layout', 'puno_panel_layout_v2', 'puno_panel_layout_v3', 'puno_panel_layout_v4', 'puno_panel_layout_v5']
+            .forEach(k => localStorage.removeItem(k));
+    } catch (_) {}
 
-    function guardarLayout(partial) {
-        try {
-            const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prev, ...partial }));
-        } catch (_) {}
+    function guardarLayout() {
+        // Sin persistencia: al recargar la página los paneles vuelven a su tamaño por defecto
     }
 
-    function aplicarLayoutGuardado() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-            const root = document.documentElement;
-            Object.entries(saved).forEach(([k, v]) => {
-                if (v) root.style.setProperty(`--${k}`, v);
-            });
-        } catch (_) {}
-    }
+    function aplicarLayoutGuardado() {}
 
     let rsRedrawTimer = null;
     window.notificarRedimension = function () {
@@ -43,9 +36,8 @@
 
     window.restablecerDisenoPaneles = function () {
         const root = document.documentElement;
-        ['--col-left', '--map-h', '--chart-left', '--chart-right', '--rs-left', '--rs-right']
+        ['--col-left', '--map-h', '--chart-left', '--chart-right', '--rs-left', '--rs-right', '--uv-left', '--uv-right']
             .forEach(v => root.style.removeProperty(v));
-        localStorage.removeItem(STORAGE_KEY);
         setTimeout(window.notificarRedimension, 40);
     };
 

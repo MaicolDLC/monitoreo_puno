@@ -593,7 +593,10 @@ def parsear_hidro_tabla(raw, estado_url):
     return regs
 
 
-def listar_periodos_rango(f_ini, f_fin, max_meses=6):
+cache_meses_senamhi = {}
+
+
+def listar_periodos_rango(f_ini, f_fin, max_meses=24):
     """Devuelve lista de YYYYMM ordenados de más reciente a más antiguo cubriendo [f_ini, f_fin]."""
     periodos = []
     cur = f_fin.replace(day=1)
@@ -608,7 +611,7 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
     """Obtiene datos oficiales de estaciones hidrológicas (convencionales y automáticas)."""
     tiene_rango = bool(f_ini_ovr and f_fin_ovr)
     if tiene_rango:
-        periodos = listar_periodos_rango(f_ini_ovr, f_fin_ovr, max_meses=6)
+        periodos = listar_periodos_rango(f_ini_ovr, f_fin_ovr, max_meses=24)
     else:
         periodos = []
         cur = hoy.replace(day=1)
@@ -618,16 +621,19 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
                 periodos.append(p)
             cur = (cur - timedelta(days=1)).replace(day=1)
 
-    registros = []
-    estado_efectivo = estado_cat
+    mes_actual_str = hoy.strftime("%Y%m")
+    ahora_ts = time.time()
 
-    for p in periodos:
+    def _descargar_mes_hidro(p):
+        clave_m = (est["cod"].upper(), "H", p)
+        cached = cache_meses_senamhi.get(clave_m)
+        ttl_m = ESTACION_TTL if p == mes_actual_str else 86400
+        if cached and (ahora_ts - cached["ts"] < ttl_m):
+            return cached["regs"], cached["estado"], cached["cod_old"]
         candidatas, cod_old_c = construir_urls_candidatas(est, meta, p)
-        if cod_old_c and not cod_old:
-            cod_old = cod_old_c
         for url, est_url in candidatas:
             try:
-                resp = requests.get(url, headers=SENAMHI_MAPA_HEADERS, timeout=10, verify=False)
+                resp = requests.get(url, headers=SENAMHI_MAPA_HEADERS, timeout=7, verify=False)
                 resp.raise_for_status()
                 if "<table" not in resp.text.lower():
                     continue
@@ -636,13 +642,35 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
                     continue
                 regs = parsear_hidro_tabla(df, est_url)
                 if regs:
-                    registros.extend(regs)
-                    estado_efectivo = est_url
-                    break
+                    cache_meses_senamhi[clave_m] = {"ts": ahora_ts, "regs": regs, "estado": est_url, "cod_old": cod_old_c}
+                    return regs, est_url, cod_old_c
             except Exception:
                 continue
-        if not tiene_rango and registros and len(registros) >= 10:
-            break
+        if p != mes_actual_str:
+            cache_meses_senamhi[clave_m] = {"ts": ahora_ts, "regs": [], "estado": estado_cat, "cod_old": cod_old_c}
+        return [], estado_cat, cod_old_c
+
+    registros = []
+    estado_efectivo = estado_cat
+
+    if tiene_rango and len(periodos) > 1:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for regs, est_u, cod_old_c in pool.map(_descargar_mes_hidro, reversed(periodos)):
+                if cod_old_c and not cod_old:
+                    cod_old = cod_old_c
+                if regs:
+                    registros.extend(regs)
+                    estado_efectivo = est_u
+    else:
+        for p in periodos:
+            regs, est_u, cod_old_c = _descargar_mes_hidro(p)
+            if cod_old_c and not cod_old:
+                cod_old = cod_old_c
+            if regs:
+                registros.extend(regs)
+                estado_efectivo = est_u
+            if not tiene_rango and registros and len(registros) >= 10:
+                break
 
     registros_raw_hidro = list(registros)
     if tiene_rango and registros:
@@ -881,7 +909,7 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
     # CASO B: Estación Automática (o respaldo export.php convencional)
     fecha_inicio = f_ini_ovr if tiene_rango else (hoy - timedelta(days=14))
     fecha_limite = f_fin_ovr if tiene_rango else hoy
-    periodos = listar_periodos_rango(fecha_inicio, fecha_limite, max_meses=6)
+    periodos = listar_periodos_rango(fecha_inicio, fecha_limite, max_meses=24)
     periodos.reverse()
 
     registros_totales = []
@@ -889,43 +917,51 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
     estado_efectivo = estado_cat
     mes_actual_str = hoy.strftime("%Y%m")
     mes_rec_ini = (hoy - timedelta(days=3)).strftime("%Y%m")
+    ahora_ts = time.time()
 
-    for p in periodos:
+    def _descargar_mes_meteo(p):
+        clave_m = (est["cod"].upper(), "M", p)
+        cached = cache_meses_senamhi.get(clave_m)
+        ttl_m = ESTACION_TTL if p == mes_actual_str else 86400
+        if cached and (ahora_ts - cached["ts"] < ttl_m):
+            return p, cached["regs"], cached["estado"], cached["cod_old"]
+
         candidatas, cod_old_c = construir_urls_candidatas(est, meta, p)
-        if cod_old_c and not cod_old:
-            cod_old = cod_old_c
         mejor_regs = None
         mejor_est_url = None
         mejor_puntaje = -1
+        # Parsear todo el mes completo (para poder cachear y filtrar luego por [fecha_inicio, fecha_limite])
+        try:
+            y_m, m_m = int(p[:4]), int(p[4:6])
+            f_mes_ini = datetime(y_m, m_m, 1).date()
+            f_mes_fin = (datetime(y_m + (1 if m_m == 12 else 0), 1 if m_m == 12 else m_m + 1, 1) - timedelta(days=1)).date()
+        except ValueError:
+            f_mes_ini, f_mes_fin = fecha_inicio, fecha_limite
 
         for url, est_url in candidatas:
             try:
-                resp = requests.get(url, headers=SENAMHI_MAPA_HEADERS, timeout=10, verify=False)
+                resp = requests.get(url, headers=SENAMHI_MAPA_HEADERS, timeout=7, verify=False)
                 resp.raise_for_status()
                 if "<table" not in resp.text.lower():
                     continue
                 df = html_a_dataframe(resp.text)
                 if df is None or df.empty:
                     continue
-                if est_url == "AUTOMATICA" and tiene_rango and p in (mes_actual_str, mes_rec_ini):
-                    regs_rec = parsear_registros_tabla(df, est_url, hoy - timedelta(days=4), hoy)
-                    if regs_rec:
-                        registros_recientes.extend(regs_rec)
-                regs = parsear_registros_tabla(df, est_url, fecha_inicio, fecha_limite)
-                if not regs:
+                regs_mes = parsear_registros_tabla(df, est_url, f_mes_ini, f_mes_fin)
+                if not regs_mes:
                     continue
 
                 if est_url == "AUTOMATICA":
-                    mejor_regs = regs
+                    mejor_regs = regs_mes
                     mejor_est_url = est_url
                     break
 
-                n_tx = sum(1 for r in regs if r.get("tmax") is not None)
-                n_tn = sum(1 for r in regs if r.get("tmin") is not None)
-                puntaje = n_tx * 10 + n_tn * 10 + len(regs)
+                n_tx = sum(1 for r in regs_mes if r.get("tmax") is not None)
+                n_tn = sum(1 for r in regs_mes if r.get("tmin") is not None)
+                puntaje = n_tx * 10 + n_tn * 10 + len(regs_mes)
                 if puntaje > mejor_puntaje:
                     mejor_puntaje = puntaje
-                    mejor_regs = regs
+                    mejor_regs = regs_mes
                     mejor_est_url = est_url
                 if n_tx > 0 and n_tn > 0:
                     break
@@ -933,8 +969,29 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
                 continue
 
         if mejor_regs:
-            registros_totales.extend(mejor_regs)
-            estado_efectivo = mejor_est_url
+            cache_meses_senamhi[clave_m] = {"ts": ahora_ts, "regs": mejor_regs, "estado": mejor_est_url, "cod_old": cod_old_c}
+        elif p != mes_actual_str:
+            cache_meses_senamhi[clave_m] = {"ts": ahora_ts, "regs": [], "estado": estado_cat, "cod_old": cod_old_c}
+        return p, (mejor_regs or []), (mejor_est_url or estado_cat), cod_old_c
+
+    if len(periodos) > 1:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            resultados_meses = list(pool.map(_descargar_mes_meteo, periodos))
+    else:
+        resultados_meses = [_descargar_mes_meteo(p) for p in periodos]
+
+    for p, regs_mes, est_url_m, cod_old_c in resultados_meses:
+        if cod_old_c and not cod_old:
+            cod_old = cod_old_c
+        if not regs_mes:
+            continue
+        if est_url_m == "AUTOMATICA" and tiene_rango and p in (mes_actual_str, mes_rec_ini):
+            rec_ini = hoy - timedelta(days=4)
+            registros_recientes.extend([r for r in regs_mes if rec_ini <= r["fecha"] <= hoy])
+        filtrados = [r for r in regs_mes if fecha_inicio <= r["fecha"] <= fecha_limite]
+        if filtrados:
+            registros_totales.extend(filtrados)
+            estado_efectivo = est_url_m
 
     # Incorporar también lecturas de 10 min / horarias de map_red_graf.php para automáticas
     if ms and not ms.get("vacio") and not ms.get("es_diario"):

@@ -5,11 +5,14 @@ let ultimaSerie = null;
 let ultimoNombreGrafica = null;
 let punoGeoLayer = null;
 
-// Capas base del mapa (OSM, Relieve topográfico y Satélite)
-const capaOsm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 18
-});
+// Capas base del mapa (Esri World Street Map por defecto, Relieve topográfico y Satélite)
+const capaEsriStreet = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, METI, TomTom',
+        maxZoom: 18
+    }
+);
 
 const capaRelieve = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
@@ -24,15 +27,15 @@ const capaSatelite = L.tileLayer(
     }
 );
 
-const map = L.map('map', { zoomControl: true, layers: [capaOsm] })
+const map = L.map('map', { zoomControl: true, layers: [capaEsriStreet] })
     .fitBounds([[-17.35, -71.15], [-13.20, -68.65]]);
 
-// Aplicar filtro oscuro solo cuando la capa activa es OpenStreetMap
+// Aplicar filtro oscuro solo cuando la capa activa es Esri World Street Map
 document.getElementById('map').classList.add('osm-dark-filter');
 
 L.control.layers(
     {
-        'OpenStreetMap': capaOsm,
+        'Esri World Street Map': capaEsriStreet,
         'Relieve (Topográfico)': capaRelieve,
         'Satélite': capaSatelite
     },
@@ -42,7 +45,7 @@ L.control.layers(
 
 map.on('baselayerchange', e => {
     const mapEl = document.getElementById('map');
-    mapEl.classList.toggle('osm-dark-filter', e.name === 'OpenStreetMap');
+    mapEl.classList.toggle('osm-dark-filter', e.name === 'Esri World Street Map');
 });
 
 // Leyenda flotante compacta en esquina inferior izquierda del mapa
@@ -465,6 +468,10 @@ function actualizarGraficas(nombreEstacion, serie) {
     if (tempChartInstance) tempChartInstance.destroy();
     if (precipChartInstance) { precipChartInstance.destroy(); precipChartInstance = null; }
 
+    const nDias = (serie.fechas || []).length;
+    const ptRad = nDias > 120 ? 0 : (nDias > 60 ? 1.5 : 3);
+    const lwLine = nDias > 180 ? 1.6 : 2.4;
+
     tempChartInstance = new Chart(ctxTemp, {
         data: {
             labels: serie.fechas,
@@ -476,9 +483,9 @@ function actualizarGraficas(nombreEstacion, serie) {
                     yAxisID: 'y',
                     borderColor: dark ? '#f87171' : '#dc2626',
                     backgroundColor: dark ? '#f87171' : '#dc2626',
-                    borderWidth: 2.4,
-                    pointRadius: 3,
-                    pointHoverRadius: 5,
+                    borderWidth: lwLine,
+                    pointRadius: ptRad,
+                    pointHoverRadius: 4,
                     tension: 0.22,
                     spanGaps: true,
                     fill: false,
@@ -491,9 +498,9 @@ function actualizarGraficas(nombreEstacion, serie) {
                     yAxisID: 'y',
                     borderColor: dark ? '#38bdf8' : '#0284c7',
                     backgroundColor: dark ? '#38bdf8' : '#0284c7',
-                    borderWidth: 2.4,
-                    pointRadius: 3,
-                    pointHoverRadius: 5,
+                    borderWidth: lwLine,
+                    pointRadius: ptRad,
+                    pointHoverRadius: 4,
                     tension: 0.22,
                     spanGaps: true,
                     fill: false,
@@ -919,11 +926,12 @@ function actualizarGraficasHidroDiario(nombreEstacion, vista) {
     if (precipChartInstance) precipChartInstance.destroy();
 
     const fechas = serie.fechas || [];
-    const labels = fechas.map(f => f.slice(5));
+    const labels = fechas.length > 180 ? fechas : fechas.map(f => f.slice(5));
+    const ptH = fechas.length > 120 ? 0 : 2.5;
     const ds1 = [{
         label: 'Nivel Promedio (m)', data: serie.nivel_prom || [],
         borderColor: '#7c3aed', backgroundColor: 'rgba(124, 58, 237, 0.14)',
-        borderWidth: 2.5, pointRadius: 3, tension: 0.25, spanGaps: true, fill: true
+        borderWidth: fechas.length > 180 ? 1.7 : 2.5, pointRadius: ptH, tension: 0.25, spanGaps: true, fill: true
     }];
     if (vista.es_hidro_auto) {
         ds1.push(
@@ -1266,6 +1274,9 @@ function alCambiarRangoFechas() {
 
 inicializarFechasPorDefecto15Dias();
 
+let estacionAbortCtrl = null;
+let estacionReqSeq = 0;
+
 async function seleccionarEstacion(est, forzar = false) {
     codigoActivo = est.cod;
     estilizarMarcadores(est.cod);
@@ -1277,6 +1288,14 @@ async function seleccionarEstacion(est, forzar = false) {
     document.getElementById('station-code-badge').textContent = `${est.cod} • ${est.cate}`;
     document.getElementById('loading-station').style.display = 'inline';
 
+    if (estacionAbortCtrl) {
+        try { estacionAbortCtrl.abort(); } catch (_) {}
+    }
+    const ctrl = new AbortController();
+    estacionAbortCtrl = ctrl;
+    const miSeq = ++estacionReqSeq;
+    const timeoutId = setTimeout(() => ctrl.abort(), 30000);
+
     try {
         const params = new URLSearchParams();
         if (forzar) params.set('refresh', '1');
@@ -1286,9 +1305,9 @@ async function seleccionarEstacion(est, forzar = false) {
         }
         const qs = params.toString();
         const url = `/api/estacion/${encodeURIComponent(est.cod)}${qs ? '?' + qs : ''}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: ctrl.signal });
         const data = await res.json();
-        if (data.error) return;
+        if (miSeq !== estacionReqSeq || data.error) return;
 
         datosEstacionActual = data;
         const codTexto = data.cod_old && data.cod_old !== data.cod
@@ -1298,9 +1317,14 @@ async function seleccionarEstacion(est, forzar = false) {
 
         renderizarVistaFuenteEstacion();
     } catch (err) {
-        console.error('Error cargando estación:', err);
+        if (err && err.name !== 'AbortError') {
+            console.error('Error cargando estación:', err);
+        }
     } finally {
-        document.getElementById('loading-station').style.display = 'none';
+        clearTimeout(timeoutId);
+        if (miSeq === estacionReqSeq) {
+            document.getElementById('loading-station').style.display = 'none';
+        }
     }
 }
 
