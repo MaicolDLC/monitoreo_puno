@@ -13,8 +13,15 @@ let uvPunoUltimo = null;
 let uvLiveChartInst = null;
 let uvProvChartInst = null;
 
+if (typeof Chart !== 'undefined') {
+    Chart.defaults.transitions.resize.animation.duration = 0;
+    Chart.defaults.animation = { duration: 260 };
+}
+
 function cambiarVistaPrincipal(vista) {
-    vistaPrincipalActual = ['radiosonda', 'uv'].includes(vista) ? vista : 'monitoreo';
+    const nuevaVista = ['radiosonda', 'uv'].includes(vista) ? vista : 'monitoreo';
+    if (nuevaVista === vistaPrincipalActual) return;
+    vistaPrincipalActual = nuevaVista;
     const dash = document.querySelector('.dashboard');
     const viewRs = document.getElementById('view-radiosonda');
     const viewUv = document.getElementById('view-uv');
@@ -29,13 +36,24 @@ function cambiarVistaPrincipal(vista) {
     });
 
     if (vistaPrincipalActual === 'monitoreo') {
-        setTimeout(() => {
+        requestAnimationFrame(() => {
             if (typeof window.notificarRedimension === 'function') window.notificarRedimension();
-        }, 40);
+        });
     } else if (vistaPrincipalActual === 'radiosonda') {
-        cargarRadiosondaVista();
+        if (rsUltimoDetalle) {
+            requestAnimationFrame(() => renderizarRadiosondaCompleta(rsUltimoDetalle));
+        } else {
+            cargarRadiosondaVista();
+        }
     } else if (vistaPrincipalActual === 'uv') {
-        cargarUvPunoVista(false);
+        if (uvPunoUltimo) {
+            requestAnimationFrame(() => {
+                if (uvLiveChartInst) { uvLiveChartInst.resize(); uvLiveChartInst.update('none'); }
+                if (uvProvChartInst) { uvProvChartInst.resize(); uvProvChartInst.update('none'); }
+            });
+        } else {
+            cargarUvPunoVista(false);
+        }
     }
 }
 
@@ -471,11 +489,14 @@ function dibujarSkewT(data, hoverIdx = 0, targetCanvas = null, overrideW = null,
     ctx.fillStyle = dark ? '#0f172a' : '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
-    const pad = { top: 20, right: 48, bottom: 34, left: 54 };
-    const availW = w - pad.left - pad.right;
-    const ph = h - pad.top - pad.bottom;
+    const esMovil = w < 480;
+    const pad = esMovil
+        ? { top: 16, right: 36, bottom: 28, left: 40 }
+        : { top: 20, right: 48, bottom: 34, left: 54 };
+    const availW = Math.max(160, w - pad.left - pad.right);
+    const ph = Math.max(180, h - pad.top - pad.bottom);
     // Proporción cuadrada tipo SENAMHI para mantener isotermas a ~45° y 0°C cruzando en ~160 hPa
-    const pw = Math.min(availW, Math.max(300, Math.round(ph * 1.06)));
+    const pw = Math.min(availW, Math.max(esMovil ? 180 : 300, Math.round(ph * 1.06)));
     const xOffset = Math.max(0, Math.floor((availW - pw) / 2));
     pad.left += xOffset;
 
@@ -807,9 +828,9 @@ function dibujarSkewT(data, hoverIdx = 0, targetCanvas = null, overrideW = null,
     ctx.textBaseline = 'middle';
     pTicks.forEach(p => ctx.fillText(p.toLocaleString('en-US'), pad.left - 6, pToY(p)));
 
-    // Etiqueta vertical eje Y ("PRESIÓN · hPa")
+    // Etiqueta vertical eje Y ("PRESIÓN · hPa") anclada junto a las etiquetas de presión
     ctx.save();
-    ctx.translate(12, pad.top + ph / 2);
+    ctx.translate(Math.max(10, pad.left - 38), pad.top + ph / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.font = '700 8.5px Inter, sans-serif';
@@ -829,12 +850,12 @@ function dibujarSkewT(data, hoverIdx = 0, targetCanvas = null, overrideW = null,
     const wsArr = prof.windSpeedMs || [];
     const wdArr = prof.windDirectionDeg || [];
     const hemSur = (meta?.hemisphere || 'south') !== 'north';
-    const bx = pad.left + pw + 22;
+    const bx = pad.left + pw + 16;
     ctx.strokeStyle = txtCol;
     ctx.fillStyle = txtCol;
     ctx.lineWidth = 1.1;
     ctx.font = '700 8px Inter, sans-serif';
-    ctx.fillText('VIENTO · kt', bx - 4, 6);
+    ctx.fillText('VIENTO · kt', bx, 6);
 
     const nBarbs = 20;
     const logPBot = Math.log(Math.min(sfcP, pMax));

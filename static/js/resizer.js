@@ -2,7 +2,7 @@
 // REDIMENSIONAMIENTO VERTICAL Y HORIZONTAL DE TODOS LOS PANELES
 // ==========================================================
 (function initPanelResizers() {
-    const STORAGE_KEY = 'puno_panel_layout_v3';
+    const STORAGE_KEY = 'puno_panel_layout_v5';
 
     function guardarLayout(partial) {
         try {
@@ -26,11 +26,11 @@
         if (typeof map !== 'undefined' && map && map.invalidateSize) {
             map.invalidateSize({ animate: false });
         }
-        if (typeof tempChartInstance !== 'undefined' && tempChartInstance) tempChartInstance.resize();
-        if (typeof precipChartInstance !== 'undefined' && precipChartInstance) precipChartInstance.resize();
-        if (typeof rsCapeCinChartInst !== 'undefined' && rsCapeCinChartInst) rsCapeCinChartInst.resize();
-        if (typeof uvLiveChartInst !== 'undefined' && uvLiveChartInst) uvLiveChartInst.resize();
-        if (typeof uvProvChartInst !== 'undefined' && uvProvChartInst) uvProvChartInst.resize();
+        if (typeof tempChartInstance !== 'undefined' && tempChartInstance) { tempChartInstance.resize(); tempChartInstance.update('none'); }
+        if (typeof precipChartInstance !== 'undefined' && precipChartInstance) { precipChartInstance.resize(); precipChartInstance.update('none'); }
+        if (typeof rsCapeCinChartInst !== 'undefined' && rsCapeCinChartInst) { rsCapeCinChartInst.resize(); rsCapeCinChartInst.update('none'); }
+        if (typeof uvLiveChartInst !== 'undefined' && uvLiveChartInst) { uvLiveChartInst.resize(); uvLiveChartInst.update('none'); }
+        if (typeof uvProvChartInst !== 'undefined' && uvProvChartInst) { uvProvChartInst.resize(); uvProvChartInst.update('none'); }
         if (typeof irAVista === 'function' && typeof satVista !== 'undefined') {
             irAVista(satVista, false);
         }
@@ -190,8 +190,8 @@
     }
 
     // 4. Radiosonda: divisores verticales (Hodógrafo <-> Skew-T <-> Diagnóstico)
-    bindColSplitter('resizer-rs-1', 'rs-workspace-grid', 'rs-left', 220, 0.40, false);
-    bindColSplitter('resizer-rs-2', 'rs-workspace-grid', 'rs-right', 220, 0.40, true);
+    bindColSplitter('resizer-rs-1', 'rs-workspace-grid', 'rs-left', 240, 0.42, false);
+    bindColSplitter('resizer-rs-2', 'rs-workspace-grid', 'rs-right', 240, 0.42, true);
 
     // 5. Radiación UV Puno: divisores verticales (Vigilancia <-> Gráficas <-> Tablas)
     bindColSplitter('resizer-uv-1', 'uv-puno-grid', 'uv-left', 240, 0.40, false);
