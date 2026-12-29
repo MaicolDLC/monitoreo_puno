@@ -695,17 +695,23 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
 
     if estado_efectivo == "AUTOMATICA":
         df_reg = pd.DataFrame(registros).drop_duplicates(subset=["dt"], keep="last").sort_values("dt")
+        df_reg["fecha_pluv"] = df_reg["dt"].apply(lambda d: (d - timedelta(hours=7, seconds=1)).date())
+        prec_pluv_por_dia = {
+            f_p: round(float(g["precip"].dropna().sum()), 1)
+            for f_p, g in df_reg.groupby("fecha_pluv")
+            if not g["precip"].dropna().empty
+        }
         fechas_l, nprom_l, nmax_l, nmin_l, prec_l = [], [], [], [], []
         for f_dia, grp in df_reg.groupby("fecha"):
             nivs = grp["nivel"].dropna()
-            precs = grp["precip"].dropna()
-            if nivs.empty and precs.empty:
+            pr_pluv = prec_pluv_por_dia.get(f_dia)
+            if nivs.empty and pr_pluv is None:
                 continue
             fechas_l.append(f_dia.strftime("%Y-%m-%d"))
             nprom_l.append(round(float(nivs.mean()), 2) if not nivs.empty else None)
             nmax_l.append(round(float(nivs.max()), 2) if not nivs.empty else None)
             nmin_l.append(round(float(nivs.min()), 2) if not nivs.empty else None)
-            prec_l.append(round(float(precs.sum()), 1) if not precs.empty else None)
+            prec_l.append(pr_pluv)
 
         ultimo = df_reg.iloc[-1]
         if tiene_rango:
@@ -749,8 +755,7 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
 
         ult_niv = float(ultimo["nivel"]) if pd.notna(ultimo["nivel"]) else None
         ult_f = ultimo["fecha"]
-        hoy_grp = df_reg[df_reg["fecha"] == ult_f]
-        prec_hoy = hoy_grp["precip"].dropna()
+        prec_hoy_val = prec_pluv_por_dia.get(ult_f)
 
         return {
             "disponible": True,
@@ -765,7 +770,7 @@ def obtener_datos_hidro_senamhi(est, meta, cod_old, estado_cat, hoy, f_ini_ovr=N
                 "nivel_prom": nprom_l[-1] if nprom_l else ult_niv,
                 "nivel_max": nmax_l[-1] if nmax_l else ult_niv,
                 "nivel_min": nmin_l[-1] if nmin_l else ult_niv,
-                "precip": round(float(prec_hoy.sum()), 1) if not prec_hoy.empty else None,
+                "precip": prec_hoy_val,
             },
             "serie": {
                 "fechas": fechas_l if tiene_rango else fechas_l[-20:],
@@ -1059,14 +1064,20 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
             "viento_vel": "last",
         }).sort_values("dt")
 
+        df_reg["fecha_pluv"] = df_reg["dt"].apply(lambda d: (d - timedelta(hours=7, seconds=1)).date())
+        prec_pluv_por_dia = {
+            f_p: round(float(g["precip"].dropna().sum()), 1)
+            for f_p, g in df_reg.groupby("fecha_pluv")
+            if not g["precip"].dropna().empty
+        }
+
         fechas_l, tmax_l, tmin_l, prec_l = [], [], [], []
         fechas_validas = []
         for fecha_dia, grp in df_reg.groupby("fecha"):
             temps_v = grp["temp"].dropna()
-            precs_v = grp["precip"].dropna()
             tx = round(float(temps_v.max()), 1) if not temps_v.empty else None
             tn = round(float(temps_v.min()), 1) if not temps_v.empty else None
-            pr = round(float(precs_v.sum()), 1) if not precs_v.empty else None
+            pr = prec_pluv_por_dia.get(fecha_dia)
             if tx is None and tn is None and pr is None:
                 continue
             fechas_validas.append(fecha_dia)
@@ -1079,7 +1090,7 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
         ult_fecha = fechas_validas[-1] if fechas_validas else ultimo["fecha"]
         hoy_grp = df_reg[df_reg["fecha"] == ult_fecha]
         temps_u = hoy_grp["temp"].dropna()
-        precs_u = hoy_grp["precip"].dropna()
+        prec_act = prec_pluv_por_dia.get(ult_fecha)
         hrs_u = df_reg["hr"].dropna()
         vels_u = df_reg["viento_vel"].dropna()
         dirs_u = df_reg["viento_dir"].dropna()
@@ -1167,7 +1178,7 @@ def obtener_datos_senamhi_puro(est, f_ini_ovr=None, f_fin_ovr=None):
                 "tmax": round(float(temps_u.max()), 1) if not temps_u.empty else None,
                 "tmin": round(float(temps_u.min()), 1) if not temps_u.empty else None,
                 "hr": hr_act,
-                "precip": round(float(precs_u.sum()), 1) if not precs_u.empty else None,
+                "precip": prec_act,
                 "viento_vel": vel_act,
                 "viento_dir": dir_act,
                 "viento_cardinal": grados_a_cardinal(dir_act),
