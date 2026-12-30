@@ -10,6 +10,7 @@ from services.atmosphere import (
 )
 from services.config import ESTACIONES_PUNO, SAT_AREA_BBOX
 from services.geojson import obtener_peru_geojson, obtener_puno_geojson
+from services.reportes import obtener_datos_reporte_lluvia, obtener_monitoreo_hidro_phisis
 from services.satellite import (
     obtener_areas_senamhi,
     obtener_catalogo_bandas_senamhi,
@@ -166,6 +167,35 @@ def api_uv_puno():
 def api_avisos_puno():
     forzar = request.args.get("refresh") == "1"
     payload, status_code = obtener_avisos_puno(forzar=forzar)
+    return jsonify(payload), status_code
+
+
+@app.route("/api/reportes/lluvia-puno")
+def api_reportes_lluvia_puno():
+    dia1 = request.args.get("dia1", "").strip() or None
+    dia2 = request.args.get("dia2", "").strip() or None
+    tipo = request.args.get("tipo", "ambos").strip() or "ambos"
+    forzar = request.args.get("refresh") == "1"
+    payload, status_code = obtener_datos_reporte_lluvia(
+        dia1_str=dia1,
+        dia2_str=dia2,
+        tipo=tipo,
+        forzar=forzar,
+    )
+    return jsonify(payload), status_code
+
+
+@app.route("/api/reportes/hidro/<cod>")
+def api_reportes_hidro(cod):
+    fecha = request.args.get("fecha", "").strip() or None
+    hora = request.args.get("hora", "").strip() or None
+    forzar = request.args.get("refresh") == "1"
+    payload, status_code = obtener_monitoreo_hidro_phisis(
+        cod,
+        fecha_str=fecha,
+        hora_str=hora,
+        forzar=forzar,
+    )
     return jsonify(payload), status_code
 
 

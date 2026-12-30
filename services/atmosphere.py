@@ -240,9 +240,18 @@ def obtener_uv_puno(forzar=False):
 
 # ==========================================================
 # AVISOS METEOROLÓGICOS OFICIALES SENAMHI — REGIÓN PUNO (DEP. 21)
+# (Migrado al API oficial del Observatorio: servicios.senamhi.gob.pe/api/risks/*)
 # ==========================================================
-SENAMHI_SISPER_BASE = "https://www.senamhi.gob.pe/app_senamhi/sisper/api"
+OBSERVATORIO_WARNINGS_URL = "https://servicios.senamhi.gob.pe/api/risks/weather-warnings"
+OBSERVATORIO_RAIN24H_URL = "https://servicios.senamhi.gob.pe/api/risks/rain-advisories/current"
 cache_avisos_puno = {"timestamp": 0, "data": None}
+
+_NIVEL_COLOR_MAP = {
+    1: "BLANCO",
+    2: "AMARILLO",
+    3: "NARANJA",
+    4: "ROJO",
+}
 
 
 def obtener_avisos_puno(forzar=False):
@@ -250,68 +259,75 @@ def obtener_avisos_puno(forzar=False):
     if not forzar and cache_avisos_puno["data"] and (ahora - cache_avisos_puno["timestamp"] < 90):
         return cache_avisos_puno["data"], 200
 
-    headers_sisper = {
-        **OBSERVATORIO_HEADERS,
-        "Referer": "https://www.senamhi.gob.pe/?p=monitoreo-regional",
-        "Origin": "https://www.senamhi.gob.pe",
-    }
-
-    def _get_sisper(path):
+    def _get_obs(url, params=None):
         try:
-            r = requests.get(f"{SENAMHI_SISPER_BASE}{path}", headers=headers_sisper, timeout=14, verify=False)
+            r = requests.get(url, params=params, headers=OBSERVATORIO_HEADERS, timeout=14, verify=False)
             r.raise_for_status()
             return r.json()
         except Exception as e:
-            print(f"[Avisos Puno] Error {path}: {e}")
+            print(f"[Avisos Puno] Error {url}: {e}")
             return None
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        f_met = pool.submit(_get_sisper, "/avisoMeteoroCabEmergencia/21")
-        f_llu = pool.submit(_get_sisper, "/lluviaEmergencia/21")
+        f_met = pool.submit(_get_obs, OBSERVATORIO_WARNINGS_URL, {"departmentId": "21"})
+        f_llu = pool.submit(_get_obs, OBSERVATORIO_RAIN24H_URL)
         met_raw = f_met.result() or {}
         llu_raw = f_llu.result() or {}
 
     avisos_met = []
-    for a in (met_raw.get("Avisos") or []):
-        estado = (a.get("estado") or "").strip().upper()
-        nivel_num = int(a.get("nivel") or 0) if str(a.get("nivel") or "").isdigit() else 0
+    met_items = met_raw.get("data") if isinstance(met_raw, dict) else met_raw
+    for a in (met_items or []):
+        if a.get("cancelled"):
+            continue
+        estado = (a.get("status") or "").strip().upper()
+        lvl = a.get("level") or {}
+        nivel_num = int(lvl.get("code") or 0) if str(lvl.get("code") or "").isdigit() else 0
+        color_lvl = _NIVEL_COLOR_MAP.get(nivel_num, (lvl.get("name") or "").strip().upper())
+        dur_h = a.get("durationHours")
         avisos_met.append({
             "id": a.get("id"),
-            "numero": str(a.get("numero") or ""),
-            "titulo": (a.get("titulo") or "").strip(),
-            "descripcion": (a.get("descripcion") or "").strip(),
-            "fechaEmision": a.get("fechaEmision") or "",
-            "fechaInicio": a.get("fechaInicio") or "",
-            "fechaFin": a.get("fechaFin") or "",
-            "duracion": str(a.get("duracion") or ""),
+            "numero": str(a.get("number") or ""),
+            "titulo": (a.get("title") or "").strip(),
+            "descripcion": (a.get("description") or "").strip(),
+            "fechaEmision": a.get("emissionDate") or "",
+            "fechaInicio": a.get("startDate") or "",
+            "fechaFin": a.get("endDate") or "",
+            "duracion": f"{dur_h} horas" if dur_h else "",
             "nivel": nivel_num,
-            "colorNivel": (a.get("colorNivel") or "").strip().upper(),
+            "colorNivel": color_lvl,
             "estado": estado or "FINALIZADO",
-            "vigente": estado in ("VIGENTE", "POR INICIAR", "ACTIVO"),
+            "vigente": estado in ("VIGENTE", "EMITIDO", "POR INICIAR", "ACTIVO"),
+            "url": f"https://observatorio.senamhi.gob.pe/avisos/avisos-meteorologicos/{a.get('id')}" if a.get("id") else "",
         })
 
-    aviso_llu_raw = llu_raw.get("Aviso") if isinstance(llu_raw, dict) else None
+    # Aviso de corto plazo ante lluvias intensas 24h (filtrado para departamento Puno = "21")
+    aviso_llu_raw = llu_raw.get("data") if isinstance(llu_raw, dict) else None
     lluvia_24h = None
-    if isinstance(aviso_llu_raw, dict) and aviso_llu_raw.get("numero"):
-        niv_dep = int(aviso_llu_raw.get("nivelDepartamento") or 0) if str(aviso_llu_raw.get("nivelDepartamento") or "").isdigit() else 0
+    if isinstance(aviso_llu_raw, dict) and aviso_llu_raw.get("number"):
         niveles_out = []
-        for nv in (aviso_llu_raw.get("niveles") or []):
-            provs_out = []
-            for pv in (nv.get("provincias") or []):
-                provs_out.append({
-                    "provincia": pv.get("provincia") or "",
-                    "distritos": [d.get("distrito") for d in (pv.get("distritos") or []) if d.get("distrito")],
-                })
-            niveles_out.append({
-                "nivel": int(nv.get("nivel") or 0) if str(nv.get("nivel") or "").isdigit() else 0,
-                "provincias": provs_out,
-            })
-        lluvia_24h = {
-            "numero": str(aviso_llu_raw.get("numero") or ""),
-            "fecha": str(aviso_llu_raw.get("fecha") or "")[:10],
-            "nivelDepartamento": niv_dep,
-            "niveles": niveles_out,
-        }
+        niv_dep = 0
+        for ld in (aviso_llu_raw.get("levelDepartments") or []):
+            lv_code = int(ld.get("levelCode") or 0) if str(ld.get("levelCode") or "").isdigit() else 0
+            for dep in (ld.get("departments") or []):
+                if str(dep.get("id") or "").strip() == "21" or "PUNO" in str(dep.get("name") or "").upper():
+                    if lv_code > niv_dep:
+                        niv_dep = lv_code
+                    provs_out = []
+                    for pv in (dep.get("provinces") or []):
+                        provs_out.append({
+                            "provincia": pv.get("name") or "",
+                            "distritos": [d.get("name") for d in (pv.get("districts") or []) if d.get("name")],
+                        })
+                    if provs_out:
+                        niveles_out.append({"nivel": lv_code, "provincias": provs_out})
+        if niv_dep > 0 or niveles_out:
+            lluvia_24h = {
+                "numero": str(aviso_llu_raw.get("number") or ""),
+                "fecha": str(aviso_llu_raw.get("isoDate") or aviso_llu_raw.get("date") or "")[:10],
+                "nivelDepartamento": niv_dep,
+                "niveles": sorted(niveles_out, key=lambda x: -x["nivel"]),
+                "resumen": (aviso_llu_raw.get("sierraText") or "").strip(),
+            }
 
     vigentes = [a for a in avisos_met if a["vigente"]]
     max_nivel = max([a["nivel"] for a in vigentes], default=0)
@@ -326,7 +342,7 @@ def obtener_avisos_puno(forzar=False):
         "max_nivel": max_nivel,
         "avisos_meteorologicos": avisos_met,
         "lluvia_24h": lluvia_24h,
-        "url_oficial": "https://www.senamhi.gob.pe/?p=monitoreo-regional",
+        "url_oficial": "https://observatorio.senamhi.gob.pe/avisos/avisos-meteorologicos",
     }
     cache_avisos_puno["timestamp"] = ahora
     cache_avisos_puno["data"] = payload

@@ -273,9 +273,8 @@
                             <span class="kpi-label" id="kpi-lbl-2">Tmáx / Tmín</span>
                             <span class="kpi-alert-pill" id="kpi-alert-temp"></span>
                         </div>
-                        <div class="kpi-value" style="font-size: 0.98rem;">
-                            <span class="temp-max" id="kpi-tmax">--</span> /
-                            <span class="temp-min" id="kpi-tmin">--</span>
+                        <div class="kpi-value" style="font-size: 0.88rem;">
+                            <span class="temp-max" id="kpi-tmax">--</span>/<span class="temp-min" id="kpi-tmin">--</span>
                         </div>
                         <div class="kpi-sub" id="kpi-temp-delta">Último reporte (°C)</div>
                     </div>
@@ -343,6 +342,8 @@
                                 onchange="alCambiarRangoFechas()">
                         </div>
                         <div class="chart-export-group">
+                            <button class="sat-btn chart-export-btn" onclick="abrirReporteEstacionActual()"
+                                title="Generar reporte infográfico estilo SENAMHI de esta estación">📄 Reporte</button>
                             <button class="sat-btn chart-export-btn" onclick="descargarGraficasPng()"
                                 title="Descargar ambas gráficas como imagen PNG">⬇ PNG</button>
                         </div>
@@ -674,7 +675,7 @@
                     <button class="sat-btn active" id="btn-avisos-sound" onclick="toggleSonidoAvisos()" title="Activar o silenciar sonido de alerta ante nuevos avisos">🔔 Sonido: ON</button>
                     <button class="sat-btn" onclick="probarSonidoAlertaAviso()" title="Probar el sonido de alerta en tiempo real">🔊 Probar</button>
                     <button class="sat-btn" onclick="cargarAvisosPuno(true, false)" title="Actualizar avisos desde SENAMHI">↻ Actualizar</button>
-                    <a class="sat-btn" href="https://www.senamhi.gob.pe/?p=monitoreo-regional" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Abrir página oficial de Monitoreo Regional SENAMHI">↗ SENAMHI</a>
+                    <a class="sat-btn" href="https://observatorio.senamhi.gob.pe/avisos/avisos-meteorologicos" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" title="Abrir página oficial de Avisos Meteorológicos en el Observatorio SENAMHI">↗ SENAMHI</a>
                     <button class="sat-btn" onclick="cerrarModalAvisosPuno()" title="Cerrar">✕</button>
                 </div>
             </div>
@@ -696,12 +697,102 @@
         </div>
     </div>
 
+    <!-- MODAL: GENERADOR AUTOMÁTICO DE REPORTES INFOGRÁFICOS SENAMHI — PUNO -->
+    <div class="avisos-modal-backdrop" id="reportes-modal" style="display:none;" onclick="if(event.target===this) cerrarModalReportes()">
+        <div class="avisos-modal-card rep-modal-card">
+            <div class="avisos-modal-header">
+                <div>
+                    <div class="card-title" style="font-size:0.96rem;">📄 Generador de Reportes Automáticos — SENAMHI Puno</div>
+                    <div class="meta-updated" id="rep-status-txt">Selecciona un tipo de reporte para generar con datos actualizados</div>
+                </div>
+                <div class="avisos-modal-actions">
+                    <button class="sat-btn active" id="btn-rep-download" onclick="descargarReportePng()" title="Descargar imagen PNG en Ultra-HD (2160×2160)">⬇ Descargar PNG</button>
+                    <button class="sat-btn" onclick="cerrarModalReportes()" title="Cerrar">✕</button>
+                </div>
+            </div>
+
+            <div class="rep-tabs-bar">
+                <button class="source-btn" id="rep-tab-estacion" onclick="seleccionarTipoReporte('estacion')">🌧️ Lluvia Horaria</button>
+                <button class="source-btn" id="rep-tab-temp_horaria" onclick="seleccionarTipoReporte('temp_horaria')">🌡️ Temp. Horaria</button>
+                <button class="source-btn" id="rep-tab-estacion_15d" onclick="seleccionarTipoReporte('estacion_15d')">📅 Lluvia (15 días)</button>
+                <button class="source-btn" id="rep-tab-temp_15d" onclick="seleccionarTipoReporte('temp_15d')">🌡️ Temp. (15 días)</button>
+                <button class="source-btn" id="rep-tab-rio" onclick="seleccionarTipoReporte('rio')">🌊 Monitoreo Río</button>
+                <button class="source-btn active" id="rep-tab-ranking" onclick="seleccionarTipoReporte('ranking')">🏆 Ranking Lluvia</button>
+                <button class="source-btn" id="rep-tab-comp_emas" onclick="seleccionarTipoReporte('comp_emas')">📊 Comp. EMAs</button>
+                <button class="source-btn" id="rep-tab-comp_conv" onclick="seleccionarTipoReporte('comp_conv')">📊 Comp. Conv.</button>
+            </div>
+
+            <div class="rep-controls-bar" id="rep-controls-bar">
+                <div class="rep-ctrl-group" id="rep-ctrl-estacion" style="display:none;">
+                    <label>Estación:</label>
+                    <span id="rep-station-badge" class="meta-badge">--</span>
+                </div>
+                <div class="rep-ctrl-group" id="rep-ctrl-dia1">
+                    <label id="rep-lbl-dia1">Día 1:</label>
+                    <input type="date" id="rep-date-1" class="date-input" onchange="generarReporteActual(false)">
+                </div>
+                <div class="rep-ctrl-group" id="rep-ctrl-dia2">
+                    <label id="rep-lbl-dia2">Fecha:</label>
+                    <input type="date" id="rep-date-2" class="date-input" onchange="generarReporteActual(false)">
+                </div>
+                <div class="rep-ctrl-group" id="rep-ctrl-hora" style="display:none;">
+                    <label>Hora:</label>
+                    <select id="rep-hora-select" class="sat-band-select sat-select-sm" onchange="generarReporteActual(false)">
+                        <option value="">Última</option>
+                        <option value="00:00">00:00</option>
+                        <option value="01:00">01:00</option>
+                        <option value="02:00">02:00</option>
+                        <option value="03:00">03:00</option>
+                        <option value="04:00">04:00</option>
+                        <option value="05:00">05:00</option>
+                        <option value="06:00">06:00</option>
+                        <option value="07:00">07:00</option>
+                        <option value="08:00">08:00</option>
+                        <option value="09:00">09:00</option>
+                        <option value="10:00">10:00</option>
+                        <option value="11:00">11:00</option>
+                        <option value="12:00">12:00</option>
+                        <option value="13:00">13:00</option>
+                        <option value="14:00">14:00</option>
+                        <option value="15:00">15:00</option>
+                        <option value="16:00">16:00</option>
+                        <option value="17:00">17:00</option>
+                        <option value="18:00">18:00</option>
+                        <option value="19:00">19:00</option>
+                        <option value="20:00">20:00</option>
+                        <option value="21:00">21:00</option>
+                        <option value="22:00">22:00</option>
+                        <option value="23:00">23:00</option>
+                    </select>
+                </div>
+                <div class="rep-ctrl-group" id="rep-ctrl-rango-hora" style="display:none;">
+                    <label>Horario:</label>
+                    <select id="rep-hora-ini" class="sat-band-select sat-select-sm" onchange="redibujarReporteDesdeCache()"></select>
+                    <span style="font-size:0.74rem;color:var(--text-muted);">a</span>
+                    <select id="rep-hora-fin" class="sat-band-select sat-select-sm" onchange="redibujarReporteDesdeCache()"></select>
+                </div>
+                <div class="rep-ctrl-group" id="rep-ctrl-umbrales" style="display:none;">
+                    <label id="rep-lbl-umbrales">Umbrales (m):</label>
+                    <input type="number" step="0.05" id="rep-u-mod" class="rep-num-input" placeholder="Mod" title="Umbral Moderado (Amarillo)" onchange="redibujarReporteDesdeCache()">
+                    <input type="number" step="0.05" id="rep-u-fue" class="rep-num-input" placeholder="Fue" title="Umbral Fuerte (Naranja)" onchange="redibujarReporteDesdeCache()">
+                    <input type="number" step="0.05" id="rep-u-ext" class="rep-num-input" placeholder="Ext" title="Umbral Extremo (Rojo)" onchange="redibujarReporteDesdeCache()">
+                </div>
+                <button class="sat-btn" onclick="generarReporteActual(true)" title="Recargar datos frescos de SENAMHI">↻ Actualizar</button>
+            </div>
+
+            <div class="rep-preview-wrap">
+                <canvas id="reporte-preview-canvas" width="2160" height="2160"></canvas>
+            </div>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="{{ url_for('static', filename='js/resizer.js') }}"></script>
     <script src="{{ url_for('static', filename='js/satellite.js') }}"></script>
     <script src="{{ url_for('static', filename='js/gif-exporter.js') }}"></script>
     <script src="{{ url_for('static', filename='js/stations.js') }}"></script>
     <script src="{{ url_for('static', filename='js/atmosphere.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/reportes.js') }}"></script>
     <script src="{{ url_for('static', filename='js/theme-clock.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
