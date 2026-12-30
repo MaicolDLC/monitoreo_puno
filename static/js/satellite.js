@@ -7,6 +7,20 @@ const satImg = document.getElementById('sat-img');
 const satOverlaySvg = document.getElementById('sat-overlay-svg');
 const satLoading = document.getElementById('sat-loading');
 
+const satViewport2 = document.getElementById('sat-viewport-2');
+const satStage2 = document.getElementById('sat-stage-2');
+const satImg2 = document.getElementById('sat-img-2');
+const satOverlaySvg2 = document.getElementById('sat-overlay-svg-2');
+const satLoading2 = document.getElementById('sat-loading-2');
+
+let satSplitActivo = false;
+let satCanalId2 = '';
+let satBanda2 = 'C08';
+let satFrames2 = [];
+let satReadyUrls2 = [];
+let satLoadedImages2 = [];
+let satReqToken2 = 0;
+
 let esSenamhiNativo = true;
 let satProductoActual = 'goes19';
 let satProductoLabel = 'GOES 19';
@@ -183,8 +197,9 @@ function actualizarEstacionEnSatelite(est) {
 }
 
 function renderizarOverlayRegionesSatelite() {
-    const tieneAlgo = mostrarLimites || Boolean(estacionSeleccionadaSat);
+    const tieneAlgo = satBboxDisponible && Boolean(satBbox) && (mostrarLimites || Boolean(estacionSeleccionadaSat));
     satOverlaySvg.style.display = tieneAlgo ? 'block' : 'none';
+    if (satOverlaySvg2) satOverlaySvg2.style.display = tieneAlgo ? 'block' : 'none';
     document.getElementById('sat-puno-legend').style.display = tieneAlgo ? 'flex' : 'none';
 
     const legReg = document.getElementById('legend-regiones-item');
@@ -194,6 +209,7 @@ function renderizarOverlayRegionesSatelite() {
 
     if (!satBboxDisponible || !satBbox) {
         satOverlaySvg.innerHTML = '';
+        if (satOverlaySvg2) satOverlaySvg2.innerHTML = '';
         return;
     }
 
@@ -297,6 +313,11 @@ function renderizarOverlayRegionesSatelite() {
 
     svgHtml += `</g>`;
     satOverlaySvg.innerHTML = svgHtml;
+    if (satOverlaySvg2) {
+        satOverlaySvg2.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        satOverlaySvg2.setAttribute('preserveAspectRatio', 'none');
+        satOverlaySvg2.innerHTML = svgHtml.replaceAll('sat-map-clip', 'sat-map-clip-2');
+    }
 }
 
 function toggleLimitesRegionales() {
@@ -352,6 +373,14 @@ function renderSatLayout(suave = false) {
     satStage.style.height = `${stageH}px`;
     satStage.style.left = `${Math.round(satTx)}px`;
     satStage.style.top = `${Math.round(satTy)}px`;
+
+    if (satStage2 && satSplitActivo) {
+        satStage2.classList.toggle('smooth', suave);
+        satStage2.style.width = `${stageW}px`;
+        satStage2.style.height = `${stageH}px`;
+        satStage2.style.left = `${Math.round(satTx)}px`;
+        satStage2.style.top = `${Math.round(satTy)}px`;
+    }
 }
 
 function actualizarBotonesSectorVista() {
@@ -521,6 +550,31 @@ async function cargarCatalogoBandas(product = 'goes19', area = 'Per', codigoPref
         if (satCanalIdActual) {
             sel.value = satCanalIdActual;
         }
+
+        // Clonar catálogo completo en el selector de la 2da pantalla
+        const sel2 = document.getElementById('sat-band-select-2');
+        if (sel2) {
+            sel2.innerHTML = sel.innerHTML;
+            const preferidos2 = [satBanda2, 'C08', 'TCL', 'C09', 'C02', 'C13CP-FLASH10m'];
+            let opt2 = null;
+            for (const pref of preferidos2) {
+                if (!pref || pref === satBandaActual) continue;
+                opt2 = Array.from(sel2.querySelectorAll('option')).find(o => o.dataset.code === pref);
+                if (opt2) break;
+            }
+            if (!opt2) {
+                opt2 = Array.from(sel2.querySelectorAll('option')).find(o => o.value !== satCanalIdActual)
+                    || sel2.querySelector('option');
+            }
+            if (opt2) {
+                sel2.value = opt2.value;
+                satCanalId2 = opt2.value;
+                satBanda2 = opt2.dataset.code || opt2.value;
+            }
+        }
+        if (satSplitActivo) {
+            cargarSatelite2(false);
+        }
     } catch (err) {
         console.error('Error cargando catálogo de canales:', err);
     }
@@ -571,6 +625,123 @@ satViewport.addEventListener('wheel', e => {
     ajustarZoom(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - rect.left, e.clientY - rect.top);
 }, { passive: false });
 
+if (satViewport2) {
+    satViewport2.addEventListener('mousedown', e => {
+        if (e.target.closest('.sat-second-bar')) return;
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        startTx = satTx;
+        startTy = satTy;
+    });
+    satViewport2.addEventListener('wheel', e => {
+        if (e.target.closest('.sat-second-bar')) return;
+        e.preventDefault();
+        const rect = satViewport2.getBoundingClientRect();
+        ajustarZoom(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+}
+
+function toggleSatSplitView() {
+    satSplitActivo = !satSplitActivo;
+    const btn = document.getElementById('btn-sat-split');
+    if (btn) btn.classList.toggle('active', satSplitActivo);
+    if (satViewport2) satViewport2.style.display = satSplitActivo ? 'block' : 'none';
+    requestAnimationFrame(() => {
+        irAVista(satVista, false);
+        renderizarOverlayRegionesSatelite();
+    });
+    if (satSplitActivo) {
+        cargarSatelite2(false);
+    }
+}
+
+async function cambiarCanalSatelite2(nuevoId) {
+    if (!nuevoId) return;
+    satCanalId2 = String(nuevoId);
+    const sel2 = document.getElementById('sat-band-select-2');
+    if (sel2 && sel2.selectedOptions.length) {
+        satBanda2 = sel2.selectedOptions[0].dataset.code || satCanalId2;
+    }
+    await cargarSatelite2(false);
+}
+
+async function cargarSatelite2(forzar = false) {
+    if (!satSplitActivo) return;
+    const token2 = ++satReqToken2;
+    if (satLoading2) satLoading2.style.display = 'flex';
+    const timeEl = document.getElementById('sat-second-time');
+    if (timeEl) timeEl.textContent = 'Cargando...';
+
+    try {
+        const params = new URLSearchParams({
+            product: satProductoActual,
+            area: satAreaActual,
+            banda: satBanda2 || 'C08',
+        });
+        if (satCanalId2) params.set('id', satCanalId2);
+        if (forzar) params.set('refresh', '1');
+
+        const res = await fetch(`/api/satelite?${params.toString()}`);
+        const data = await res.json();
+        if (token2 !== satReqToken2) return;
+
+        satFrames2 = data.frames || [];
+        satReadyUrls2 = new Array(satFrames2.length).fill(null);
+        satLoadedImages2 = new Array(satFrames2.length).fill(null);
+
+        if (!satFrames2.length) {
+            if (timeEl) timeEl.textContent = 'Sin imágenes';
+            if (satLoading2) satLoading2.style.display = 'none';
+            return;
+        }
+
+        const preload2 = satFrames2.map((fr, i) => new Promise(resolve => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                if (token2 !== satReqToken2) return resolve();
+                satReadyUrls2[i] = fr.url;
+                satLoadedImages2[i] = img;
+                resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = fr.url;
+        }));
+
+        await Promise.race([
+            Promise.all(preload2),
+            new Promise(r => setTimeout(r, 8000))
+        ]);
+        if (token2 !== satReqToken2) return;
+
+        if (satLoading2) satLoading2.style.display = 'none';
+        sincronizarFrameSegundoCanal(satIndex, satFrames.length);
+        renderSatLayout(false);
+        renderizarOverlayRegionesSatelite();
+    } catch (err) {
+        console.error('Error cargando canal secundario:', err);
+        if (timeEl) timeEl.textContent = 'Error';
+        if (satLoading2) satLoading2.style.display = 'none';
+    }
+}
+
+function sincronizarFrameSegundoCanal(idxMain, totalMain) {
+    if (!satSplitActivo || !satFrames2.length || !satImg2) return;
+    const ratio = totalMain > 1 ? (idxMain / (totalMain - 1)) : 1;
+    const i2 = Math.max(0, Math.min(satFrames2.length - 1, Math.round(ratio * (satFrames2.length - 1))));
+    const url2 = satReadyUrls2[i2] || satFrames2[i2]?.url;
+    if (url2) {
+        satImg2.src = url2;
+        satImg2.style.display = 'block';
+    }
+    const timeEl = document.getElementById('sat-second-time');
+    if (timeEl) {
+        const fr2 = satFrames2[i2];
+        timeEl.textContent = fr2?.hora_peru || fr2?.peru || '--';
+    }
+}
+
 window.addEventListener('resize', () => irAVista(satVista, false));
 
 function aplicarModoVisualSatelite(nativo, origenTexto, bandaLabel, productLabel) {
@@ -596,6 +767,7 @@ function mostrarFrame(idx) {
     satIndex = idx % satFrames.length;
     const frame = satFrames[satIndex];
     const urlVerificada = satReadyUrls[satIndex];
+    sincronizarFrameSegundoCanal(satIndex, satFrames.length);
 
     if (urlVerificada) {
         satImg.src = urlVerificada;

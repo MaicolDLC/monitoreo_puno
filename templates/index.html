@@ -79,6 +79,10 @@
                         title="Mostrar / ocultar delimitación regional y resaltado de Puno">
                         🗺️ Regiones / Puno
                     </button>
+                    <button class="sat-btn" id="btn-sat-split" onclick="toggleSatSplitView()"
+                        title="Comparar 2 canales satelitales sincronizados lado a lado">
+                        ◫ Doble
+                    </button>
                     <button class="sat-btn" id="btn-download-gif" onclick="descargarGifSatelite()"
                         title="Generar y descargar GIF animado de este canal con regiones delimitadas">
                         ⬇ GIF
@@ -123,37 +127,54 @@
                     </div>
                 </div>
 
-                <div class="satellite-viewport" id="sat-viewport">
-                    <div class="sat-loading" id="sat-loading">
-                        <div class="sat-spinner"></div>
-                        <span id="sat-loading-text">Obteniendo secuencia GOES-19 Canal 13 de SENAMHI...</span>
+                <div class="sat-split-wrap" id="sat-split-wrap">
+                    <div class="satellite-viewport" id="sat-viewport">
+                        <div class="sat-loading" id="sat-loading">
+                            <div class="sat-spinner"></div>
+                            <span id="sat-loading-text">Obteniendo secuencia GOES-19 Canal 13 de SENAMHI...</span>
+                        </div>
+
+                        <div id="sat-stage">
+                            <img id="sat-img" src="" alt="GOES-19 - SENAMHI" style="display:none;">
+                            <svg id="sat-overlay-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </div>
+
+                        <div class="sat-puno-legend" id="sat-puno-legend">
+                            <span id="legend-regiones-item"><i class="legend-line-reg"></i> Regiones</span>
+                            <span id="legend-puno-item" style="color:#fde047;"><i class="legend-line-puno"></i> Región
+                                Puno</span>
+                            <span id="legend-station-item" style="color:#fda4af; display:none;"><i
+                                    class="legend-dot-station"></i> <span id="legend-station-name">Estación</span></span>
+                        </div>
+
+                        <div class="sat-cap-legend" id="sat-cap-legend">
+                            <span class="cap-dot"></span>
+                            <span>GOES-19 • PERÚ / PUNO</span>
+                        </div>
+
+                        <div class="sat-zoom-tools">
+                            <button class="sat-mini-btn" onclick="ajustarZoom(1.25)" title="Acercar">+</button>
+                            <button class="sat-mini-btn" onclick="ajustarZoom(0.8)" title="Alejar">−</button>
+                            <button class="sat-mini-btn" onclick="irAVista('peru')"
+                                title="Restaurar encuadre completo">⌂</button>
+                            <button class="sat-mini-btn" id="btn-sat-fullscreen" onclick="toggleFullscreenSat()"
+                                title="Pantalla completa">⛶</button>
+                        </div>
                     </div>
 
-                    <div id="sat-stage">
-                        <img id="sat-img" src="" alt="GOES-19 - SENAMHI" style="display:none;">
-                        <svg id="sat-overlay-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-                    </div>
-
-                    <div class="sat-puno-legend" id="sat-puno-legend">
-                        <span id="legend-regiones-item"><i class="legend-line-reg"></i> Regiones</span>
-                        <span id="legend-puno-item" style="color:#fde047;"><i class="legend-line-puno"></i> Región
-                            Puno</span>
-                        <span id="legend-station-item" style="color:#fda4af; display:none;"><i
-                                class="legend-dot-station"></i> <span id="legend-station-name">Estación</span></span>
-                    </div>
-
-                    <div class="sat-cap-legend" id="sat-cap-legend">
-                        <span class="cap-dot"></span>
-                        <span>GOES-19 • PERÚ / PUNO</span>
-                    </div>
-
-                    <div class="sat-zoom-tools">
-                        <button class="sat-mini-btn" onclick="ajustarZoom(1.25)" title="Acercar">+</button>
-                        <button class="sat-mini-btn" onclick="ajustarZoom(0.8)" title="Alejar">−</button>
-                        <button class="sat-mini-btn" onclick="irAVista('peru')"
-                            title="Restaurar encuadre completo">⌂</button>
-                        <button class="sat-mini-btn" id="btn-sat-fullscreen" onclick="toggleFullscreenSat()"
-                            title="Pantalla completa">⛶</button>
+                    <div class="satellite-viewport sat-viewport-second" id="sat-viewport-2" style="display:none;">
+                        <div class="sat-second-bar">
+                            <select id="sat-band-select-2" class="sat-second-select" onchange="cambiarCanalSatelite2(this.value)"></select>
+                            <span class="sat-second-time" id="sat-second-time">--</span>
+                        </div>
+                        <div class="sat-loading" id="sat-loading-2" style="display:none;">
+                            <div class="sat-spinner"></div>
+                            <span id="sat-loading-text-2">Cargando canal secundario...</span>
+                        </div>
+                        <div id="sat-stage-2">
+                            <img id="sat-img-2" src="" alt="Canal secundario" style="display:none;">
+                            <svg id="sat-overlay-svg-2" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </div>
                     </div>
                 </div>
 

@@ -216,10 +216,17 @@ function dibujarRegionesEnCanvas(ctx, scale) {
 
 async function descargarGifSatelite() {
     const framesValidos = satLoadedImages
-        .map((img, i) => ({ img, meta: satFrames[i] }))
+        .map((img, i) => ({ img, meta: satFrames[i], idxOrig: i }))
         .filter(x => x.img && x.img.naturalWidth > 0);
 
     if (!framesValidos.length) return;
+
+    const framesValidos2 = (typeof satSplitActivo !== 'undefined' && satSplitActivo && typeof satLoadedImages2 !== 'undefined')
+        ? satLoadedImages2
+            .map((img, i) => ({ img, meta: satFrames2[i] }))
+            .filter(x => x.img && x.img.naturalWidth > 0)
+        : [];
+    const esDoble = framesValidos2.length > 0;
 
     const btn = document.getElementById('btn-download-gif');
     const textoOrig = btn.textContent;
@@ -228,10 +235,13 @@ async function descargarGifSatelite() {
 
     try {
         await new Promise(r => setTimeout(r, 30));
-        const maxAnchoGif = 960;
-        const scale = Math.min(1, maxAnchoGif / satImgNaturalW);
-        const gw = Math.round(satImgNaturalW * scale);
-        const gh = Math.round(satImgNaturalH * scale);
+        const maxAnchoPanel = esDoble ? 540 : 960;
+        const scale = Math.min(1, maxAnchoPanel / satImgNaturalW);
+        const pw = Math.round(satImgNaturalW * scale);
+        const ph = Math.round(satImgNaturalH * scale);
+        const gap = esDoble ? 4 : 0;
+        const gw = esDoble ? (pw * 2 + gap) : pw;
+        const gh = ph;
 
         const cv = document.createElement('canvas');
         cv.width = gw;
@@ -261,16 +271,29 @@ async function descargarGifSatelite() {
             btn.textContent = `⏳ ${idx + 1}/${framesValidos.length}`;
             await new Promise(r => setTimeout(r, 5));
 
-            ctx.clearRect(0, 0, gw, gh);
-            ctx.drawImage(framesValidos[idx].img, 0, 0, gw, gh);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, gw, gh);
+
+            // Panel 1 (izquierdo)
+            ctx.drawImage(framesValidos[idx].img, 0, 0, pw, ph);
             dibujarRegionesEnCanvas(ctx, scale);
+
+            // Panel 2 (derecho, sincronizado con sus regiones y Puno)
+            if (esDoble) {
+                const ratio = framesValidos.length > 1 ? (idx / (framesValidos.length - 1)) : 1;
+                const i2 = Math.max(0, Math.min(framesValidos2.length - 1, Math.round(ratio * (framesValidos2.length - 1))));
+                ctx.save();
+                ctx.translate(pw + gap, 0);
+                ctx.drawImage(framesValidos2[i2].img, 0, 0, pw, ph);
+                dibujarRegionesEnCanvas(ctx, scale);
+                ctx.restore();
+            }
 
             const rgba = ctx.getImageData(0, 0, gw, gh).data;
             const indices = cuantizarFrameAPaleta(rgba, gw * gh);
             const lzw = codificarLzwGif(indices, 8);
-            const delayCs = idx === framesValidos.length - 1 ? 95 : 45; // Pausa suave en el último frame
+            const delayCs = idx === framesValidos.length - 1 ? 95 : 45;
 
-            // Graphic Control Extension + Image Descriptor
             partes.push(new Uint8Array([
                 0x21, 0xf9, 0x04, 0x00,
                 delayCs & 0xff, (delayCs >> 8) & 0xff,
@@ -292,7 +315,9 @@ async function descargarGifSatelite() {
         const a = document.createElement('a');
         const stamp = (framesValidos[framesValidos.length - 1].meta?.hora_peru || '').replace(/[^\d]/g, '');
         a.href = urlBlob;
-        a.download = `SENAMHI_GOES19_${satAreaActual}_${satBandaActual}_${stamp || 'anim'}.gif`;
+        a.download = esDoble
+            ? `SENAMHI_${satProductoActual}_${satAreaActual}_${satBandaActual}_vs_${satBanda2}_${stamp || 'anim'}.gif`
+            : `SENAMHI_${satProductoActual}_${satAreaActual}_${satBandaActual}_${stamp || 'anim'}.gif`;
         document.body.appendChild(a);
         a.click();
         a.remove();

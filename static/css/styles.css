@@ -2398,3 +2398,100 @@ button:focus {
     display: flex;
     justify-content: flex-end;
 }
+
+/* ==========================================================
+   SATÉLITE VISTA DOBLE SINCRONIZADA (SPLIT VIEW)
+   ========================================================== */
+.sat-split-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 2px;
+    background: #0b111a;
+}
+
+.sat-split-wrap .satellite-viewport {
+    flex: 1;
+    min-width: 0;
+}
+
+.sat-viewport-second {
+    border-left: 1px solid #1f2937;
+}
+
+.sat-second-bar {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px;
+    background: rgba(9, 13, 22, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px;
+    z-index: 6;
+}
+
+.sat-second-select {
+    flex: 1;
+    min-width: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 5px;
+    padding: 2px 5px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}
+
+.sat-second-time {
+    font-size: 0.63rem;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#sat-stage-2 {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+#sat-stage-2.smooth {
+    transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+#sat-img-2 {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+}
+
+#sat-overlay-svg-2 {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+    z-index: 3;
+}
+
+@media (max-width: 1080px) {
+    .sat-split-wrap {
+        flex-direction: column;
+    }
+
+    .sat-viewport-second {
+        border-left: none;
+        border-top: 1px solid #1f2937;
+    }
+}
